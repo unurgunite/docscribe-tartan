@@ -1,0 +1,39 @@
+# frozen_string_literal: true
+
+AllCops:
+  NewCops: disable
+  TargetRubyVersion: 2.7
+  SuggestExtensions: false
+  Exclude:
+    - sig/**/*
+    - vendor/**/*
+
+Metrics/ClassLength:
+  Enabled: false
+
+Metrics/ModuleLength:
+  Enabled: false
+
+Metrics/MethodLength:
+  Max: 25
+
+Metrics/AbcSize:
+  Max: 30
+
+Metrics/CyclomaticComplexity:
+  Max: 10
+
+Metrics/ParameterLists:
+  Max: 8
+
+Metrics/BlockLength:
+  Max: 30
+  Exclude:
+    - spec/**/*
+
+Naming/FileName:
+  Exclude:
+    - lib/docscribe-tartan.rb
+
+Style/Documentation:
+  Enabled: false

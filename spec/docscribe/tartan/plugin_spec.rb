@@ -1,0 +1,167 @@
+# frozen_string_literal: true
+
+require 'stringio'
+
+RSpec.describe Docscribe::Tartan::CollectorPlugin do
+  def report(verdict: 'proven', diagnostics: [])
+    { 'version' => 2, 'verdict' => verdict, 'diagnostics' => diagnostics, 'hypotheses' => [] }
+  end
+
+  def entry(symbol, return_type, params: [], verdict: 'proven', diagnostics: [])
+    {
+      'symbol' => symbol,
+      'report' => report(verdict: verdict, diagnostics: diagnostics),
+      'types' => {
+        'params' => params,
+        'return_type' => return_type,
+        'inferred_return_type' => return_type
+      }
+    }
+  end
+
+  def result_with(reports, warning: nil, transport: :socket)
+    Docscribe::Tartan::Result.new(
+      file: 'lib/sample.rb', exit_code: 0, reports: reports, cutoffs: [],
+      transport: transport, warning: warning
+    )
+  end
+
+  def build_plugin(result:, config: {})
+    client = Object.new
+    client.define_singleton_method(:verify_file) { |**| result }
+    described_class.new(
+      configuration: Docscribe::Tartan::Configuration.new(config),
+      client: client
+    )
+  end
+
+  def build_failing_plugin(error)
+    client = Object.new
+    client.define_singleton_method(:verify_file) { |**| raise error }
+    described_class.new(
+      configuration: Docscribe::Tartan::Configuration.new,
+      client: client
+    )
+  end
+
+  def inline_with(plugin, code, file: 'lib/sample.rb')
+    Docscribe::Plugin::Registry.clear!
+    Docscribe::Plugin::Registry.register(plugin, priority: 100)
+    config = Docscribe::Config.new(
+      'emit' => { 'header' => true, 'param_tags' => true, 'return_tag' => true },
+      'doc' => { 'include_default_message' => true, 'include_param_documentation' => true }
+    )
+    Docscribe::InlineRewriter.insert_comments(code, strategy: :safe, config: config, file: file)
+  end
+
+  let(:source) do
+    <<~RUBY
+      class Calc
+        def build(name)
+          unknown_call
+        end
+      end
+    RUBY
+  end
+
+  it 'replaces fallback types with TARTAN types and marks the method verified' do
+    entries = [entry('Calc#build',
+                     { 'kind' => 'nominal', 'name' => 'Array', 'args' => [{ 'kind' => 'string' }] },
+                     params: [{ 'name' => 'name', 'type' => { 'kind' => 'string' } }])]
+    output = inline_with(build_plugin(result: result_with(entries)), source)
+
+    expect(output).to include('@return [Array<String>]')
+    expect(output).to include('@param [String] name')
+    expect(output).to include('@note Verified by TARTAN (Lean 4)')
+  end
+
+  it 'leaves documentation alone when the plugin is disabled' do
+    entries = [entry('Calc#build', { 'kind' => 'int' })]
+    output = inline_with(build_plugin(result: result_with(entries), config: { 'enabled' => false }), source)
+
+    expect(output).not_to include('@note Verified by TARTAN')
+    expect(output).to include('@return [Object]')
+  end
+
+  it 'omits the verified tag in fallback_only mode' do
+    entries = [entry('Calc#build', { 'kind' => 'int' })]
+    output = inline_with(build_plugin(result: result_with(entries), config: { 'mode' => 'fallback_only' }), source)
+
+    expect(output).to include('@return [Integer]')
+    expect(output).not_to include('@note Verified by TARTAN')
+  end
+
+  it 'does not duplicate the verified tag on repeated runs' do
+    entries = [entry('Calc#build', { 'kind' => 'int' })]
+    plugin = build_plugin(result: result_with(entries))
+    first = inline_with(plugin, source)
+    second = inline_with(plugin, first)
+    third = inline_with(plugin, second)
+
+    expect(third).to eq(second)
+    expect(third.scan('@note Verified by TARTAN').size).to eq(1)
+  end
+
+  it 'warns once when the tartan binary is missing and keeps Docscribe inference' do
+    plugin = build_failing_plugin(Docscribe::Tartan::UnavailableError.new('tartan binary not found: tartan'))
+    errors = StringIO.new
+    original = $stderr
+    begin
+      $stderr = errors
+      first = inline_with(plugin, source)
+      second = inline_with(plugin, first)
+    ensure
+      $stderr = original
+    end
+
+    expect(second).to include('@return [Object]')
+    # Docscribe warns about its own fallbacks on Ruby 2.7, so count only this
+    # plugin's lines.
+    expect(errors.string.lines.grep(/^docscribe-tartan:/).size).to eq(1)
+    expect(errors.string).to include('docscribe-tartan: tartan binary not found')
+  end
+
+  it 'warns once when the daemon falls back to the CLI' do
+    entries = [entry('Calc#build', { 'kind' => 'int' })]
+    result = result_with(entries, warning: 'tartan server unavailable (nope); using CLI fallback',
+                                  transport: :cli)
+    plugin = build_plugin(result: result)
+    errors = StringIO.new
+    original = $stderr
+    begin
+      $stderr = errors
+      inline_with(plugin, source)
+      inline_with(plugin, source)
+    ensure
+      $stderr = original
+    end
+
+    expect(errors.string.lines.grep(/^docscribe-tartan:/).size).to eq(1)
+    expect(errors.string).to include('using CLI fallback')
+  end
+
+  it 'warns about a cutoff only in verify_all and strict modes' do
+    diagnostics = [{ 'code' => 'tartan.search_limit_exceeded', 'message' => 'search limit' }]
+    entries = [entry('Calc#build', { 'kind' => 'int' }, verdict: 'cutoff', diagnostics: diagnostics)]
+    result = result_with(entries)
+
+    expect { inline_with(build_plugin(result: result), source) }
+      .not_to output(/TARTAN cutoff/).to_stderr
+    expect { inline_with(build_plugin(result: result, config: { 'mode' => 'verify_all' }), source) }
+      .to output(/TARTAN cutoff for Calc#build: search limit/).to_stderr
+  end
+
+  it 'reports a refuted obligation without overriding the method' do
+    diagnostics = [{
+      'code' => 'tartan.refuted_obligation', 'severity' => 'error',
+      'message' => 'Int is not below String'
+    }]
+    entries = [entry('Calc#build', { 'kind' => 'int' }, verdict: 'refuted', diagnostics: diagnostics)]
+    plugin = build_plugin(result: result_with(entries))
+
+    expect { @output = inline_with(plugin, source) }
+      .to output(/TARTAN refuted Calc#build: Int is not below String/).to_stderr
+    expect(@output).to include('@return [Object]')
+    expect(@output).not_to include('@note Verified by TARTAN')
+  end
+end

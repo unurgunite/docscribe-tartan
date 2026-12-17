@@ -1,0 +1,14 @@
+# frozen_string_literal: true
+
+source 'https://rubygems.org'
+
+# Ruby 2.7 cannot read Gemfile.lock, which is locked by a newer Bundler, so it
+# resolves and locks this file separately.
+gemspec
+
+gem 'irb'
+gem 'rake', '>= 13.0'
+
+gem 'rspec'
+
+gem 'rubocop'
