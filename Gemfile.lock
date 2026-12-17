@@ -2,12 +2,16 @@ PATH
   remote: .
   specs:
     docscribe-tartan (0.1.0)
+      docscribe (>= 1.7.0)
 
 GEM
   remote: https://rubygems.org/
   specs:
     ast (2.4.3)
     diff-lcs (1.6.2)
+    docscribe (1.7.1)
+      parser (>= 3.3)
+      prism (~> 1.8)
     erb (6.1.0)
     io-console (0.9.6)
     irb (1.19.0)
@@ -26,15 +30,7 @@ GEM
     pp (0.6.4)
       prettyprint
     prettyprint (0.2.1)
-    prism (2.3.0)
-    prism (2.3.0-aarch64-linux-gnu)
-    prism (2.3.0-aarch64-linux-musl)
-    prism (2.3.0-arm-linux-gnu)
-    prism (2.3.0-arm-linux-musl)
-    prism (2.3.0-arm64-darwin)
-    prism (2.3.0-x86_64-darwin)
-    prism (2.3.0-x86_64-linux-gnu)
-    prism (2.3.0-x86_64-linux-musl)
+    prism (1.9.0)
     racc (1.8.1)
     rainbow (3.1.1)
     rake (13.4.2)
@@ -106,6 +102,7 @@ DEPENDENCIES
 CHECKSUMS
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
   diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
+  docscribe (1.7.1) sha256=ffd8cb223db59ff06bcae7c425aa89a8075769e64787cf5ad242b625cbcc6f84
   docscribe-tartan (0.1.0)
   erb (6.1.0) sha256=23b3069b7da84f36519eb4a18f40bb8e79b98efa9afacdaaf19e39eff350037b
   io-console (0.9.6) sha256=1df4aee1622ab6666cd0a5ae5ad9ccc77bddd32d6c3a325fa452011ef1e4b9c1
@@ -118,15 +115,7 @@ CHECKSUMS
   parser (3.3.14.0) sha256=62f8f76af7b919425ee2d811880e9dcb8011ab40bfd59970dfb583141697e58f
   pp (0.6.4) sha256=dfcb0fce700c41456265922884f9fe195d7fbb0674a3578e6c0f69588e82b570
   prettyprint (0.2.1) sha256=d555d57ea6d7cf001d4774b693546a6bd88bec1e778ddffb5c60b68ceec4b7d4
-  prism (2.3.0) sha256=1a12f07cfc8627ae13036759d3b02347752badaadd596a2e98b88d12f38d3ad3
-  prism (2.3.0-aarch64-linux-gnu) sha256=ff27b3b05bed81018e58ea5f2ecf581105e1e674364317e917546146d559a4d6
-  prism (2.3.0-aarch64-linux-musl) sha256=db53559b8d4ae4c750155a6a5832ebab2ed8ca39733b7aadf8faeab87688ba70
-  prism (2.3.0-arm-linux-gnu) sha256=d44b027baa19e08054759e30b31aff621e369d38c8f4e17653c782c965f1915f
-  prism (2.3.0-arm-linux-musl) sha256=63dbff22557be6207a279a521569f9a1eeac9b75bf65492405cf63df3df6ce5a
-  prism (2.3.0-arm64-darwin) sha256=eb3e9d3553ab777df9551da6f98490b5235f3823ad42dc8704a58c007bd32c04
-  prism (2.3.0-x86_64-darwin) sha256=0d4c420f30979e0f4596f154627b8b869df1e0a01676887059185c227463ab78
-  prism (2.3.0-x86_64-linux-gnu) sha256=c8773b11d91c60c8dd93d5933fe964cea754b0450dfa968456fa559bb8653839
-  prism (2.3.0-x86_64-linux-musl) sha256=e431e11aa598aef88563449db6f58bb60217634be1721f662af8d8a3e4d4261c
+  prism (1.9.0) sha256=7b530c6a9f92c24300014919c9dcbc055bf4cdf51ec30aed099b06cd6674ef85
   racc (1.8.1) sha256=4a7f6929691dbec8b5209a0b373bc2614882b55fc5d2e447a21aaa691303d62f
   rainbow (3.1.1) sha256=039491aa3a89f42efa1d6dec2fc4e62ede96eb6acd95e52f1ad581182b79bc6a
   rake (13.4.2) sha256=cb825b2bd5f1f8e91ca37bddb4b9aaf345551b4731da62949be002fa89283701
