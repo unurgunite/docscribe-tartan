@@ -88,15 +88,15 @@ json`, and the plugin reports the fallback once per run.
 
 ## Releasing
 
-Run the **Release** workflow from `master` with the version you want to publish:
+Releases are made from a shell, not from CI:
 
-1. Merge the release branch into `master` with a merge commit.
-2. Run **Release** with the version without the `v` prefix. It refuses a version that differs from
-   `lib/docscribe/tartan/version.rb`, a tag that already exists, or a commit that is not on `master`.
-3. It runs the CI workflow, builds the gem, pushes it to RubyGems, then creates the `v<version>` tag and the GitHub
-   release with the `.gem` attached.
+1. Merge the release branch into `master` with a merge commit and check out `master`.
+2. Run `bin/release` from the repository root. It refuses a dirty working tree, a branch that is not `master`,
+   and a tag that already exists, then builds the gem, tags and pushes `v<version>`, and runs `gem push`.
+3. RubyGems asks for a one-time password, because the account has multi-factor authentication enabled.
+4. Create the GitHub release from the printed link.
 
-Pushing a `v*.*.*` tag runs the same workflow. Publishing reads the repository secret `RUBYGEMS_API_KEY`.
+The version comes from `lib/docscribe/tartan/version.rb`, so bump it and write the changelog entry before releasing.
 
 ## Development
 

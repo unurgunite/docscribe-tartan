@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    docscribe-tartan (0.1.0)
+    docscribe-tartan (0.2.0)
       docscribe (>= 1.7.0)
 
 GEM

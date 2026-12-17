@@ -48,9 +48,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 2.7 is the oldest supported Ruby and 4.0 the newest, so both
-        # keyword-argument rules are covered by one of the two.
-        ruby: ['2.7', '4.0']
+        # Every supported Ruby minor is checked: the keyword-argument rules and
+        # the warnings Ruby prints change from one minor to the next, and the
+        # specs assert on what a caller sees.  2.7 is the oldest supported and
+        # 4.0 the newest.
+        ruby: ['2.7', '3.0', '3.1', '3.2', '3.3', '3.4', '4.0']
     env:
       BUNDLE_GEMFILE: ${{ matrix.ruby == '2.7' && 'Gemfile_2_7' || 'Gemfile' }}
     steps:
