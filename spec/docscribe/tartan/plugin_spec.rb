@@ -115,7 +115,9 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
     end
 
     expect(second).to include('@return [Object]')
-    expect(errors.string.lines.size).to eq(1)
+    # Docscribe warns about its own fallbacks on Ruby 2.7, so count only this
+    # plugin's lines.
+    expect(errors.string.lines.grep(/^docscribe-tartan:/).size).to eq(1)
     expect(errors.string).to include('docscribe-tartan: tartan binary not found')
   end
 
@@ -134,7 +136,7 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
       $stderr = original
     end
 
-    expect(errors.string.lines.size).to eq(1)
+    expect(errors.string.lines.grep(/^docscribe-tartan:/).size).to eq(1)
     expect(errors.string).to include('using CLI fallback')
   end
 
