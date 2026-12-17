@@ -3,6 +3,8 @@
 - Added socket-first TARTAN verification client with CLI fallback and timeout handling.
 - Added collector plugin that replaces fallback types, adds a verified note tag, and warns on refutations and cutoffs according to the configured mode.
 - Added the GitHub Actions CI workflow, which checks Ruby 2.7 and every Ruby 3 minor up to 4.0, and the `bin/release` script.
+- Added `tartan.declarations`: a declarations document is pruned to the methods the source file defines before it is sent, and a document that describes nothing in the file is not sent at all.
+
 
 ## [0.1.0] - 2026-12-17
 

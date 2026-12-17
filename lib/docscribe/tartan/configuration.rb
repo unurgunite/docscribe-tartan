@@ -12,7 +12,8 @@ module Docscribe
         'emit_verified_tag' => true,
         'verified_tag_name' => 'note',
         'verified_tag_text' => 'Verified by TARTAN (Lean 4)',
-        'timeout_ms' => 5000
+        'timeout_ms' => 5000,
+        'declarations' => nil
       }.freeze
 
       MODES = %w[fallback_and_verify fallback_only verify_all strict].freeze
@@ -67,6 +68,14 @@ module Docscribe
 
       def verified_tag_text
         @raw['verified_tag_text'].to_s
+      end
+
+      # Path to a TARTAN declarations document.  With one, the daemon checks
+      # each method against its declared type instead of against the type
+      # inferred from its own body.
+      def declarations
+        value = @raw['declarations'].to_s
+        value.empty? ? nil : value
       end
 
       def warn_cutoffs?

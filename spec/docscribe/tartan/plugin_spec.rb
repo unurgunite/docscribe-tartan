@@ -54,6 +54,30 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
     Docscribe::InlineRewriter.insert_comments(code, strategy: :safe, config: config, file: file)
   end
 
+  def build_capturing_plugin(result:, captured:, config: {})
+    client = Object.new
+    client.define_singleton_method(:verify_file) do |**kwargs|
+      # The plugin deletes the pruned document when the call returns, so read it
+      # while it still exists.
+      path = kwargs[:declarations]
+      captured << kwargs.merge(declarations_json: path && File.read(path))
+      result
+    end
+    described_class.new(
+      configuration: Docscribe::Tartan::Configuration.new(config),
+      client: client
+    )
+  end
+
+  def with_declarations_file(methods)
+    file = Tempfile.new(['declarations', '.json'])
+    file.write(JSON.generate('schema_version' => 1, 'source' => 'rbs', 'methods' => methods))
+    file.close
+    yield file.path
+  ensure
+    file&.unlink
+  end
+
   let(:source) do
     <<~RUBY
       class Calc
@@ -163,5 +187,65 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
       .to output(/TARTAN refuted Calc#build: Int is not below String/).to_stderr
     expect(@output).to include('@return [Object]')
     expect(@output).not_to include('@note Verified by TARTAN')
+  end
+
+  it 'sends a declarations document pruned to the file it checks' do
+    entries = [entry('Calc#build', { 'kind' => 'string' })]
+    captured = []
+
+    with_declarations_file([
+                             {
+                               'owner' => 'Calc', 'method' => 'build', 'class_method' => false,
+                               'params' => [{ 'name' => 'name', 'type' => 'String' }],
+                               'return_type' => 'String'
+                             },
+                             {
+                               'owner' => 'Other', 'method' => 'build', 'class_method' => false,
+                               'params' => [], 'return_type' => 'String'
+                             }
+                           ]) do |path|
+      inline_with(build_capturing_plugin(result: result_with(entries), captured: captured,
+                                         config: { 'declarations' => path }), source)
+    end
+
+    sent = JSON.parse(captured.last[:declarations_json])
+    expect(sent['methods'].map { |method| method['method'] }).to eq(%w[build])
+    expect(sent['methods'].first['return_type']).to eq('String')
+  end
+
+  it 'does not send a declarations document that names another file' do
+    entries = [entry('Calc#build', { 'kind' => 'int' })]
+    captured = []
+
+    with_declarations_file([
+                             {
+                               'owner' => 'Other', 'method' => 'build', 'class_method' => false,
+                               'params' => [], 'return_type' => 'String'
+                             }
+                           ]) do |path|
+      inline_with(build_capturing_plugin(result: result_with(entries), captured: captured,
+                                         config: { 'declarations' => path }), source)
+    end
+
+    expect(captured.last[:declarations]).to be_nil
+  end
+
+  it 'warns once for an unreadable declarations document and checks without it' do
+    entries = [entry('Calc#build', { 'kind' => 'int' })]
+    captured = []
+    plugin = build_capturing_plugin(result: result_with(entries), captured: captured,
+                                    config: { 'declarations' => '/nonexistent/declarations.json' })
+    errors = StringIO.new
+    original = $stderr
+    begin
+      $stderr = errors
+      inline_with(plugin, source)
+      inline_with(plugin, source)
+    ensure
+      $stderr = original
+    end
+
+    expect(captured.map { |call| call[:declarations] }).to eq([nil, nil])
+    expect(errors.string.lines.grep(/^docscribe-tartan: cannot read declarations/).size).to eq(1)
   end
 end
