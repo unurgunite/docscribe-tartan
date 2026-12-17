@@ -86,6 +86,18 @@ json`, and the plugin reports the fallback once per run.
 - Missing Tartan or a transport failure prints one warning and leaves
   Docscribe's inference in place.
 
+## Releasing
+
+Run the **Release** workflow from `master` with the version you want to publish:
+
+1. Merge the release branch into `master` with a merge commit.
+2. Run **Release** with the version without the `v` prefix. It refuses a version that differs from
+   `lib/docscribe/tartan/version.rb`, a tag that already exists, or a commit that is not on `master`.
+3. It runs the CI workflow, builds the gem, pushes it to RubyGems, then creates the `v<version>` tag and the GitHub
+   release with the `.gem` attached.
+
+Pushing a `v*.*.*` tag runs the same workflow. Publishing reads the repository secret `RUBYGEMS_API_KEY`.
+
 ## Development
 
 ```bash
