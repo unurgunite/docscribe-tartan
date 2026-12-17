@@ -47,6 +47,7 @@ tartan:
   verified_tag_name: note
   verified_tag_text: "Verified by TARTAN (Lean 4)"
   timeout_ms: 5000
+  declarations:                    # optional path to a TARTAN declarations document
 ```
 
 The plugin reads the `tartan:` section from the Docscribe config. Missing keys
@@ -60,6 +61,17 @@ use the defaults above.
 | `fallback_only` | proven, conditional | none | none |
 | `verify_all` | proven, conditional | proven | refuted, cutoff |
 | `strict` | proven, conditional | proven | refuted, cutoff |
+
+### Declarations
+
+Without a declarations document the daemon compares a method's inferred type with itself, which is true by
+construction and proves nothing about the declared signature. Set `declarations` to a TARTAN declarations document
+and the plugin sends each file with a copy pruned to the methods that file defines.
+
+A signature is kept only when the file defines a method with that symbol and the same parameter names. One that
+names a method the file lacks, a parameter it does not take, or a type that is not a type expression is dropped. A
+file with no matching signature is sent without declarations, exactly as if none were configured. An unreadable or
+malformed document warns once per run and is not sent.
 
 ### Transport and timeout
 
