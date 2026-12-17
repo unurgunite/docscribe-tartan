@@ -47,6 +47,7 @@ tartan:
   verified_tag_name: note
   verified_tag_text: "Verified by TARTAN (Lean 4)"
   timeout_ms: 5000
+  declarations:                    # optional path to a TARTAN declarations document
 ```
 
 The plugin reads the `tartan:` section from the Docscribe config. Missing keys
@@ -60,6 +61,17 @@ use the defaults above.
 | `fallback_only` | proven, conditional | none | none |
 | `verify_all` | proven, conditional | proven | refuted, cutoff |
 | `strict` | proven, conditional | proven | refuted, cutoff |
+
+### Declarations
+
+Without a declarations document the daemon compares a method's inferred type with itself, which is true by
+construction and proves nothing about the declared signature. Set `declarations` to a TARTAN declarations document
+and the plugin sends each file with a copy pruned to the methods that file defines.
+
+A signature is kept only when the file defines a method with that symbol and the same parameter names. One that
+names a method the file lacks, a parameter it does not take, or a type that is not a type expression is dropped. A
+file with no matching signature is sent without declarations, exactly as if none were configured. An unreadable or
+malformed document warns once per run and is not sent.
 
 ### Transport and timeout
 
@@ -88,15 +100,15 @@ json`, and the plugin reports the fallback once per run.
 
 ## Releasing
 
-Run the **Release** workflow from `master` with the version you want to publish:
+Releases are made from a shell, not from CI:
 
-1. Merge the release branch into `master` with a merge commit.
-2. Run **Release** with the version without the `v` prefix. It refuses a version that differs from
-   `lib/docscribe/tartan/version.rb`, a tag that already exists, or a commit that is not on `master`.
-3. It runs the CI workflow, builds the gem, pushes it to RubyGems, then creates the `v<version>` tag and the GitHub
-   release with the `.gem` attached.
+1. Merge the release branch into `master` with a merge commit and check out `master`.
+2. Run `bin/release` from the repository root. It refuses a dirty working tree, a branch that is not `master`,
+   and a tag that already exists, then builds the gem, tags and pushes `v<version>`, and runs `gem push`.
+3. RubyGems asks for a one-time password, because the account has multi-factor authentication enabled.
+4. Create the GitHub release from the printed link.
 
-Pushing a `v*.*.*` tag runs the same workflow. Publishing reads the repository secret `RUBYGEMS_API_KEY`.
+The version comes from `lib/docscribe/tartan/version.rb`, so bump it and write the changelog entry before releasing.
 
 ## Development
 

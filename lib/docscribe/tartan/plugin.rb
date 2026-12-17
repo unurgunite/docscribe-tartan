@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'tempfile'
+
 module Docscribe
   module Tartan
     # CollectorPlugin that replaces Docscribe's fallback types with the types
@@ -23,12 +25,7 @@ module Docscribe
         methods = MethodWalker.collect(ast)
         return [] if methods.empty?
 
-        result = client_for(config).verify_file(
-          path: buffer.name,
-          source: buffer.source,
-          file: buffer.name,
-          language: 'ruby'
-        )
+        result = verify(config, methods, buffer)
         warn_once(:fallback, "docscribe-tartan: #{result.warning}") if result.warning
         build_insertions(methods, result, config)
       rescue Error => e
@@ -53,6 +50,43 @@ module Docscribe
           timeout_ms: config.timeout_ms,
           auto_start_server: config.auto_start_server?
         )
+      end
+
+      # Sends the file with a declarations document pruned to the methods it
+      # defines, so the daemon proves each method against its declared type.  A
+      # document that describes nothing in this file is not sent at all: without
+      # it the daemon would compare the inferred type with itself.
+      def verify(config, methods, buffer)
+        document = declarations_document(config, methods)
+        return verify_source(config, buffer, nil) if document.nil?
+
+        Tempfile.create(['docscribe-tartan-declarations', '.json']) do |file|
+          file.write(document)
+          file.flush
+          verify_source(config, buffer, file.path)
+        end
+      end
+
+      def verify_source(config, buffer, declarations)
+        client_for(config).verify_file(
+          path: buffer.name,
+          source: buffer.source,
+          file: buffer.name,
+          language: 'ruby',
+          declarations: declarations
+        )
+      end
+
+      def declarations_document(config, methods)
+        path = config.declarations
+        return nil if path.nil?
+
+        @declarations ||= {}
+        declarations = @declarations[path] ||= Declarations.load(path)
+        declarations.document_for(methods)
+      rescue Error => e
+        warn_once(:declarations, e.message)
+        nil
       end
 
       def build_insertions(methods, result, config)
