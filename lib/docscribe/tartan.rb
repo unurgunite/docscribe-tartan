@@ -1,10 +1,42 @@
 # frozen_string_literal: true
 
+require 'rubygems'
+require 'docscribe/version'
+
 require_relative 'tartan/version'
 
 module Docscribe
   module Tartan
-    class Error < StandardError; end
-    # Your code goes here...
+    MINIMUM_DOCSCRIBE_VERSION = '1.7.0'
   end
 end
+
+if Gem::Version.new(Docscribe::VERSION) < Gem::Version.new(Docscribe::Tartan::MINIMUM_DOCSCRIBE_VERSION)
+  raise LoadError,
+        "docscribe-tartan requires docscribe >= #{Docscribe::Tartan::MINIMUM_DOCSCRIBE_VERSION}, " \
+        "got #{Docscribe::VERSION}"
+end
+
+require 'docscribe/plugin'
+
+require_relative 'tartan/error'
+require_relative 'tartan/configuration'
+require_relative 'tartan/type_formatter'
+require_relative 'tartan/result'
+require_relative 'tartan/client'
+require_relative 'tartan/method_walker'
+require_relative 'tartan/plugin'
+
+module Docscribe
+  module Tartan
+    def self.register!(priority: CollectorPlugin::PRIORITY)
+      existing = Docscribe::Plugin::Registry.collector_plugins.any? { |plugin| plugin.is_a?(CollectorPlugin) }
+      return false if existing
+
+      Docscribe::Plugin::Registry.register(CollectorPlugin.new, priority: priority)
+      true
+    end
+  end
+end
+
+Docscribe::Tartan.register!
