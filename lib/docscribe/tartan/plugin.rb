@@ -117,7 +117,8 @@ module Docscribe
       end
 
       # Walks up from the def (or its sig block) through the comment lines
-      # directly above it and looks for a YARD tag at the start of a comment.
+      # directly above it and looks for a YARD tag at the start of a comment
+      # line or inside a =begin/=end block.
       def yard_tagged?(method, lines)
         first_line = method_lines(method).min
         return false unless first_line
@@ -125,12 +126,35 @@ module Docscribe
         line = first_line - 2
         while line >= 0
           text = lines[line].to_s.strip
-          return false unless text.start_with?('#')
-          return true if text.match?(/\A#+\s*@\w+/)
+          case text
+          when /\A#+\s*@\w+/ then return true
+          when /\A#/ then line -= 1
+          when '=end'
+            return true if rdoc_block_tagged?(lines, line - 1)
 
-          line -= 1
+            line = rdoc_block_start(lines, line - 1) - 1
+            return false if line.negative?
+          else
+            return false
+          end
         end
         false
+      end
+
+      def rdoc_block_tagged?(lines, last_line)
+        last_line.downto(0) do |index|
+          text = lines[index].to_s.strip
+          return false if text == '=begin'
+          return true if text.match?(/\A(?:#+\s*)?@\w+/)
+        end
+        false
+      end
+
+      def rdoc_block_start(lines, last_line)
+        last_line.downto(0) do |index|
+          return index if lines[index].to_s.strip == '=begin'
+        end
+        -1
       end
 
       def method_lines(method)

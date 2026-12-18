@@ -329,6 +329,34 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
     expect(output).to include('@return [Integer]')
   end
 
+  it 'selects methods documented with a =begin block and ignores blocks without a tag' do
+    documented_source = <<~RUBY
+      class Calc
+      =begin
+      @return [Integer]
+      =end
+        def build(name)
+          unknown_call
+        end
+
+      =begin
+      Just prose.
+      =end
+        def hidden(name)
+          unknown_call
+        end
+      end
+    RUBY
+    calls = []
+    entries = [entry('Calc#build', { 'kind' => 'int' })]
+    plugin = build_method_plugin({ 'Calc#build' => result_with(entries) }, calls,
+                                 config: { 'method_scope' => 'documented' })
+    output = inline_with(plugin, documented_source)
+
+    expect(calls).to eq(['Calc#build'])
+    expect(output).to include('@return [Integer]')
+  end
+
   it 'skips a documented method the daemon does not know about and keeps the rest' do
     documented_source = <<~RUBY
       class Calc
