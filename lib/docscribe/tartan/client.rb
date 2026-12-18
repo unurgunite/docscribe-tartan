@@ -13,7 +13,7 @@ module Docscribe
     class Client
       PROTOCOL_VERSION = 1
 
-      attr_reader :binary_path, :socket_path, :timeout_seconds, :timeout_ms, :auto_start_server
+      attr_reader :binary_path, :socket_path, :timeout_seconds, :timeout_ms, :auto_start_server, :workspace
 
       def self.default_socket_path
         override = ENV['TARTAN_SOCKET']
@@ -24,9 +24,11 @@ module Docscribe
         File.join(base, 'tartan', 'tartan.sock')
       end
 
-      def initialize(binary_path: 'tartan', socket_path: nil, timeout_ms: 5000, auto_start_server: true)
+      def initialize(binary_path: 'tartan', socket_path: nil, timeout_ms: 5000, auto_start_server: true,
+                     workspace: nil)
         @binary_path = binary_path.to_s
         @socket_path = socket_path.to_s.empty? ? self.class.default_socket_path : socket_path.to_s
+        @workspace = workspace_path(workspace) || workspace_from_binary(@binary_path)
         @timeout_ms = timeout_ms.to_i
         @timeout_ms = 1 unless @timeout_ms.positive?
         @timeout_seconds = timeout_seconds_for(timeout_ms)
@@ -40,7 +42,12 @@ module Docscribe
         rpc('ping', nil)
       end
 
+      def verify_source(source, file: nil, language: 'ruby', declarations: nil)
+        verify_file(source: source, language: language, file: file, declarations: declarations)
+      end
+
       def verify_file(path: nil, source: nil, language: nil, file: nil, declarations: nil)
+        path = absolute_path(path)
         params = verify_params(path: path, source: source, language: language, file: file,
                                declarations: declarations)
         raw = rpc('verify', params)
@@ -49,12 +56,49 @@ module Docscribe
         fallback_verify(path: path, source: source, file: file, declarations: declarations, reason: e)
       end
 
-      def verify_source(source, file: nil, language: 'ruby', declarations: nil)
-        verify_file(source: source, language: language, file: file, declarations: declarations)
+      def verify_method(symbol:, path: nil, source: nil, language: nil, file: nil, declarations: nil)
+        symbol = require_symbol(symbol)
+        path = absolute_path(path)
+        params = verify_params(path: path, source: source, language: language, file: file,
+                               declarations: declarations)
+        params['symbol'] = symbol
+        raw = rpc('verify_method', params)
+        normalize_result(raw, transport: :socket)
+      rescue DaemonUnavailable, TransportError => e
+        fallback_verify_method(symbol: symbol, path: path, source: source, file: file,
+                               declarations: declarations, reason: e)
+      rescue RpcError => e
+        raise lookup_error(e, symbol) if e.code == -32_602
+
+        raise e
+      end
+
+      def infer_method(symbol:, path: nil, source: nil, language: nil, file: nil, declarations: nil)
+        symbol = require_symbol(symbol)
+        path = absolute_path(path)
+        params = verify_params(path: path, source: source, language: language, file: file,
+                               declarations: declarations)
+        params['symbol'] = symbol
+        raw = rpc('infer_method', params)
+        MethodTypes.new(
+          file: raw['file'].to_s,
+          symbol: raw['symbol'].to_s,
+          types: raw['types'] || {},
+          transport: :socket,
+          warning: nil
+        )
+      rescue DaemonUnavailable, TransportError => e
+        fallback_infer_method(symbol: symbol, path: path, source: source, file: file,
+                              declarations: declarations, reason: e)
+      rescue RpcError => e
+        raise lookup_error(e, symbol) if e.code == -32_602
+
+        raise e
       end
 
       def check_batch(paths, declarations: nil)
         requests = paths.map do |path|
+          path = absolute_path(path)
           ['verify', verify_params(path: path, source: nil, language: nil, file: nil, declarations: declarations)]
         end
         rpc_batch(requests).map { |raw| normalize_result(raw, transport: :socket) }
@@ -68,9 +112,46 @@ module Docscribe
 
       private
 
+      def require_symbol(symbol)
+        value = symbol.to_s
+        raise ArgumentError, 'symbol is required' if value.empty?
+
+        value
+      end
+
+      # The daemon resolves a relative `path` against its own working
+      # directory, which is not the project when it was started for another
+      # checkout, so the client always sends the file it means.
+      def absolute_path(path)
+        return nil if path.nil?
+
+        File.expand_path(path.to_s)
+      end
+
+      def workspace_path(workspace)
+        value = workspace.to_s
+        value.empty? ? nil : File.expand_path(value)
+      end
+
+      # A binary inside a checkout already tells us where the Lean project is,
+      # so `binary_path` alone is enough for the common development setup.
+      def workspace_from_binary(binary_path)
+        path = File.expand_path(binary_path)
+        return nil unless File.file?(path)
+
+        root = File.expand_path('..', File.dirname(path))
+        lean_project?(root) ? root : nil
+      end
+
       def timeout_seconds_for(timeout_ms)
         value = timeout_ms.to_f / 1000.0
         value.positive? ? value : 0.5
+      end
+
+      def lean_project?(dir)
+        %w[lakefile.lean lakefile.toml lean/lakefile.lean lean/lakefile.toml].any? do |name|
+          File.exist?(File.join(dir, name))
+        end
       end
 
       def verify_params(path:, source:, language:, file:, declarations:)
@@ -101,22 +182,6 @@ module Docscribe
         language == 'crystal' ? 'source.cr' : 'source.rb'
       end
 
-      def normalize_result(raw, transport:, warning: nil)
-        hash = raw.is_a?(Hash) ? raw : {}
-        Result.new(
-          file: hash['file'].to_s,
-          exit_code: hash['exit_code'].to_i,
-          reports: Array(hash['reports']),
-          cutoffs: Array(hash['cutoffs']),
-          transport: transport,
-          warning: warning
-        )
-      end
-
-      def next_id
-        @next_id += 1
-      end
-
       def rpc(method, params)
         payload = { 'jsonrpc' => '2.0', 'id' => next_id, 'method' => method }
         payload['params'] = params unless params.nil?
@@ -137,6 +202,22 @@ module Docscribe
           response = by_id[payload['id']] || raise(TransportError, "tartan batch dropped request #{index}")
           result_from_response(response)
         end
+      end
+
+      def normalize_result(raw, transport:, warning: nil)
+        hash = raw.is_a?(Hash) ? raw : {}
+        Result.new(
+          file: hash['file'].to_s,
+          exit_code: hash['exit_code'].to_i,
+          reports: Array(hash['reports']),
+          cutoffs: Array(hash['cutoffs']),
+          transport: transport,
+          warning: warning
+        )
+      end
+
+      def next_id
+        @next_id += 1
       end
 
       def request_line(payload)
@@ -188,8 +269,11 @@ module Docscribe
 
       def start_server!
         @start_attempted = true
-        pid = Process.spawn(@binary_path, 'server', '--socket', @socket_path,
-                            out: File::NULL, err: File::NULL)
+        raise UnavailableError, "tartan workspace not found: #{@workspace}" if @workspace && !Dir.exist?(@workspace)
+
+        options = { out: File::NULL, err: File::NULL }
+        options[:chdir] = @workspace if @workspace
+        pid = Process.spawn(@binary_path, 'server', '--socket', @socket_path, **options)
         @started_pid = pid
         register_at_exit
         wait_for_server(pid)
@@ -248,23 +332,80 @@ module Docscribe
         Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
 
-      def fallback_warning(error)
-        "tartan server unavailable (#{error.message}); using CLI fallback"
+      def fallback_verify_method(symbol:, path:, source:, file:, declarations:, reason:)
+        data = cli_file(path: path, source: source, file: file, declarations: declarations)
+        index = method_index(data[:methods], symbol, data[:name])
+        entry = cli_entry(data[:methods][index], index, data[:reports])
+        Result.new(
+          file: data[:name],
+          exit_code: data[:exit_code],
+          reports: entry ? [entry] : [],
+          cutoffs: [],
+          transport: :cli,
+          warning: fallback_warning(reason)
+        )
+      end
+
+      def fallback_infer_method(symbol:, path:, source:, file:, declarations:, reason:)
+        data = cli_file(path: path, source: source, file: file, declarations: declarations)
+        method = data[:methods][method_index(data[:methods], symbol, data[:name])]
+        MethodTypes.new(
+          file: data[:name],
+          symbol: symbol_for_method(method),
+          types: cli_types(method),
+          transport: :cli,
+          warning: fallback_warning(reason)
+        )
+      end
+
+      def lookup_error(error, symbol)
+        UnknownMethodError.new("#{error.message} (#{symbol})")
+      end
+
+      def method_index(methods, symbol, name)
+        index = methods.index { |method| symbol_for_method(method) == symbol }
+        raise UnknownMethodError, "tartan has no method #{symbol} in #{name}" unless index
+
+        index
       end
 
       def fallback_verify(path:, source:, file:, declarations:, reason:, warning: nil)
-        cli_path, cleanup = cli_input(path, source, file)
-        methods = parse_ir(cli_path, declarations)
-        reports = parse_verify(cli_path, declarations)
-        entries = build_cli_entries(methods, reports)
+        data = cli_file(path: path, source: source, file: file, declarations: declarations)
         Result.new(
-          file: file || path || cli_path,
-          exit_code: @last_verify_code.to_i,
-          reports: entries,
+          file: data[:name],
+          exit_code: data[:exit_code],
+          reports: build_cli_entries(data[:methods], data[:reports]),
           cutoffs: [],
           transport: :cli,
           warning: warning || fallback_warning(reason)
         )
+      end
+
+      def fallback_warning(error)
+        "tartan server unavailable (#{error.message}); using CLI fallback"
+      end
+
+      # The CLI cannot check one method, so each fallback reads the whole file
+      # once and serves every requested symbol from that result.
+      def cli_file(path:, source:, file:, declarations:)
+        key = [path, source, file, declarations]
+        return @cli_file if @cli_file && @cli_file_key == key
+
+        data = load_cli_file(path: path, source: source, file: file, declarations: declarations)
+        @cli_file_key = key
+        @cli_file = data
+      end
+
+      def load_cli_file(path:, source:, file:, declarations:)
+        cli_path, cleanup = cli_input(path, source, file)
+        methods = parse_ir(cli_path, declarations)
+        reports = parse_verify(cli_path, declarations)
+        {
+          methods: methods,
+          reports: reports,
+          exit_code: @last_verify_code.to_i,
+          name: file || path || cli_path
+        }
       ensure
         cleanup&.call
       end
@@ -304,19 +445,29 @@ module Docscribe
 
       def build_cli_entries(methods, reports)
         methods.each_with_index.filter_map do |method, index|
-          report = reports[index]
-          next unless report
-
-          {
-            'symbol' => symbol_for_method(method),
-            'report' => report,
-            'types' => {
-              'params' => method['params'] || [],
-              'return_type' => method['return_type'],
-              'inferred_return_type' => method['return_type']
-            }
-          }
+          cli_entry(method, index, reports)
         end
+      end
+
+      def cli_entry(method, index, reports)
+        report = reports[index]
+        return unless report
+
+        {
+          'symbol' => symbol_for_method(method),
+          'report' => report,
+          'types' => cli_types(method)
+        }
+      end
+
+      # `tartan ir` reports one return type, so the fallback has no separate
+      # inferred type to offer and uses the same value for both fields.
+      def cli_types(method)
+        {
+          'params' => method['params'] || [],
+          'return_type' => method['return_type'],
+          'inferred_return_type' => method['return_type']
+        }
       end
 
       def symbol_for_method(method)

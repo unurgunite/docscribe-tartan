@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    docscribe-tartan (0.2.1)
+    docscribe-tartan (0.3.0)
       docscribe (>= 1.7.0)
 
 GEM
@@ -75,6 +75,9 @@ GEM
       parser (>= 3.3.7.2)
       prism (>= 1.7)
       racc
+    rubocop-sorted_methods_by_call (1.2.3)
+      lint_roller
+      rubocop (>= 1.72.0)
     ruby-progressbar (1.13.0)
     stringio (3.2.3)
     tsort (0.2.0)
@@ -93,6 +96,7 @@ DEPENDENCIES
   rake (>= 13.0)
   rspec
   rubocop
+  rubocop-sorted_methods_by_call
 
 BUNDLED WITH
    2.4.22

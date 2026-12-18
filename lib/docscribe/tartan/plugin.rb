@@ -22,10 +22,11 @@ module Docscribe
         config = resolved_configuration
         return [] unless config.enabled?
 
-        methods = MethodWalker.collect(ast)
+        all_methods = MethodWalker.collect(ast)
+        methods = documented_methods(config, all_methods, buffer)
         return [] if methods.empty?
 
-        result = verify(config, methods, buffer)
+        result = verify(config, methods, buffer, all_methods)
         warn_once(:fallback, "docscribe-tartan: #{result.warning}") if result.warning
         build_insertions(methods, result, config)
       rescue Error => e
@@ -42,28 +43,113 @@ module Docscribe
         @resolved_configuration ||= Configuration.load(configuration)
       end
 
-      def client_for(config)
-        return client if client
+      def documented_methods(config, methods, buffer)
+        return methods unless config.method_scope == 'documented'
 
-        @client_for ||= Client.new(
-          binary_path: config.binary_path,
-          timeout_ms: config.timeout_ms,
-          auto_start_server: config.auto_start_server?
-        )
+        lines = buffer.source.to_s.lines
+        methods.select { |method| yard_tagged?(method, lines) }
       end
 
       # Sends the file with a declarations document pruned to the methods it
       # defines, so the daemon proves each method against its declared type.  A
       # document that describes nothing in this file is not sent at all: without
       # it the daemon would compare the inferred type with itself.
-      def verify(config, methods, buffer)
-        document = declarations_document(config, methods)
-        return verify_source(config, buffer, nil) if document.nil?
+      def verify(config, methods, buffer, all_methods = methods)
+        document = declarations_document(config, all_methods)
+        return verify_methods(config, methods, buffer, document) if config.method_scope == 'documented'
+
+        with_declarations(document) { |path| verify_source(config, buffer, path) }
+      end
+
+      # `documented` scope sends one request per method that has a YARD tag, so
+      # a file full of untagged methods costs no verification at all.
+      def verify_methods(config, methods, buffer, document)
+        with_declarations(document) do |path|
+          results = methods.filter_map { |method| verify_one_method(config, method, buffer, path) }
+          merge_method_results(buffer, results)
+        end
+      end
+
+      def with_declarations(document)
+        return yield(nil) if document.nil?
 
         Tempfile.create(['docscribe-tartan-declarations', '.json']) do |file|
           file.write(document)
           file.flush
-          verify_source(config, buffer, file.path)
+          yield(file.path)
+        end
+      end
+
+      def verify_one_method(config, method, buffer, path)
+        client_for(config).verify_method(
+          symbol: method.symbol,
+          path: buffer.name,
+          source: buffer.source,
+          file: buffer.name,
+          language: 'ruby',
+          declarations: path
+        )
+      rescue UnknownMethodError => e
+        warn_once("unknown:#{method.symbol}", "docscribe-tartan: #{e.message}")
+        nil
+      end
+
+      def merge_method_results(buffer, results)
+        warnings = results.filter_map(&:warning).uniq
+        Result.new(
+          file: buffer.name.to_s,
+          exit_code: results.map(&:exit_code).max || 0,
+          reports: results.flat_map(&:reports),
+          cutoffs: results.flat_map(&:cutoffs),
+          transport: results.first&.transport,
+          warning: warnings.empty? ? nil : warnings.join('; ')
+        )
+      end
+
+      # Walks up from the def (or its sig block) through the comment lines
+      # directly above it and looks for a YARD tag at the start of a comment
+      # line or inside a =begin/=end block.
+      def yard_tagged?(method, lines)
+        first_line = method_lines(method).min
+        return false unless first_line
+
+        line = first_line - 2
+        while line >= 0
+          text = lines[line].to_s.strip
+          case text
+          when /\A#+\s*@\w+/ then return true
+          when /\A#/ then line -= 1
+          when '=end'
+            return true if rdoc_block_tagged?(lines, line - 1)
+
+            line = rdoc_block_start(lines, line - 1) - 1
+            return false if line.negative?
+          else
+            return false
+          end
+        end
+        false
+      end
+
+      def rdoc_block_tagged?(lines, last_line)
+        last_line.downto(0) do |index|
+          text = lines[index].to_s.strip
+          return false if text == '=begin'
+          return true if text.match?(/\A(?:#+\s*)?@\w+/)
+        end
+        false
+      end
+
+      def rdoc_block_start(lines, last_line)
+        last_line.downto(0) do |index|
+          return index if lines[index].to_s.strip == '=begin'
+        end
+        -1
+      end
+
+      def method_lines(method)
+        [method.node, method.anchor_node].filter_map do |node|
+          node.loc.line if node.respond_to?(:loc) && node.loc
         end
       end
 
@@ -74,6 +160,17 @@ module Docscribe
           file: buffer.name,
           language: 'ruby',
           declarations: declarations
+        )
+      end
+
+      def client_for(config)
+        return client if client
+
+        @client_for ||= Client.new(
+          binary_path: config.binary_path,
+          workspace: config.workspace,
+          timeout_ms: config.timeout_ms,
+          auto_start_server: config.auto_start_server?
         )
       end
 
@@ -127,13 +224,6 @@ module Docscribe
         override.empty? ? nil : override
       end
 
-      def usable_type(type)
-        formatted = TypeFormatter.format(type)
-        return nil if formatted.nil? || formatted.empty? || formatted == 'Object'
-
-        formatted
-      end
-
       def param_types_for(method, params)
         Array(params).each_with_object({}) do |param, memo|
           next unless param.is_a?(Hash)
@@ -144,6 +234,13 @@ module Docscribe
           formatted = usable_type(param['type'])
           memo[name] = formatted if formatted
         end
+      end
+
+      def usable_type(type)
+        formatted = TypeFormatter.format(type)
+        return nil if formatted.nil? || formatted.empty? || formatted == 'Object'
+
+        formatted
       end
 
       def verified_tags(config, verdict)

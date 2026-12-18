@@ -13,10 +13,13 @@ module Docscribe
         'verified_tag_name' => 'note',
         'verified_tag_text' => 'Verified by TARTAN (Lean 4)',
         'timeout_ms' => 5000,
-        'declarations' => nil
+        'declarations' => nil,
+        'method_scope' => 'file',
+        'workspace' => nil
       }.freeze
 
       MODES = %w[fallback_and_verify fallback_only verify_all strict].freeze
+      SCOPES = %w[file documented].freeze
 
       attr_reader :raw
 
@@ -57,11 +60,6 @@ module Docscribe
         value.empty? ? DEFAULTS['binary_path'] : value
       end
 
-      def mode
-        value = @raw['mode'].to_s
-        MODES.include?(value) ? value : DEFAULTS['mode']
-      end
-
       def verified_tag_name
         @raw['verified_tag_name'].to_s
       end
@@ -78,8 +76,29 @@ module Docscribe
         value.empty? ? nil : value
       end
 
+      # Directory the auto-started daemon runs in: the Lean project root or
+      # the TARTAN checkout.  Without it the daemon starts where Docscribe
+      # runs, which has no Lean project in a normal Ruby application.
+      def workspace
+        value = @raw['workspace'].to_s
+        value.empty? ? nil : value
+      end
+
+      # Which methods the plugin sends to TARTAN.  `file` verifies the whole
+      # source once; `documented` checks only methods with a YARD tag above
+      # them and asks the daemon about each symbol separately.
+      def method_scope
+        value = @raw['method_scope'].to_s
+        SCOPES.include?(value) ? value : DEFAULTS['method_scope']
+      end
+
       def warn_cutoffs?
         %w[verify_all strict].include?(mode)
+      end
+
+      def mode
+        value = @raw['mode'].to_s
+        MODES.include?(value) ? value : DEFAULTS['mode']
       end
 
       def timeout_ms

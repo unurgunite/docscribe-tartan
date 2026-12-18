@@ -48,6 +48,8 @@ tartan:
   verified_tag_text: "Verified by TARTAN (Lean 4)"
   timeout_ms: 5000
   declarations:                    # optional path to a TARTAN declarations document
+  method_scope: file               # file (default) or documented
+  workspace:                       # optional Lean project root for an auto-started daemon
 ```
 
 The plugin reads the `tartan:` section from the Docscribe config. Missing keys
@@ -61,6 +63,16 @@ use the defaults above.
 | `fallback_only` | proven, conditional | none | none |
 | `verify_all` | proven, conditional | proven | refuted, cutoff |
 | `strict` | proven, conditional | proven | refuted, cutoff |
+
+### Method scope
+
+`method_scope: file` (the default) verifies the whole source in one request and
+replaces types for every proven method. `method_scope: documented` checks only
+the methods that have a YARD tag (such as `@return` or `@param`) in a `#`
+comment or a `=begin`/`=end` block directly above the `def` (or its `sig`), one
+`verify_method` request per symbol. Untagged methods are left to Docscribe
+inference, and a method the daemon does not know about is skipped with one
+warning while the rest of the file is still checked.
 
 ### Declarations
 
@@ -80,11 +92,35 @@ The client connects to `TARTAN_SOCKET`, or
 is missing and `auto_start_server` is true, the client starts
 `tartan server --socket PATH` and stops it when the process exits.
 
+The daemon needs a Lean project, so the client starts it in `workspace` when
+that key is set. Point it at the TARTAN checkout (the directory that contains
+`lean/`) or at a directory with its own `lakefile`. When `workspace` is empty
+and `binary_path` is inside a checkout, the client uses that checkout. Relative
+file paths sent to the daemon are expanded against the Ruby process, so a
+daemon started elsewhere still checks the file the client means.
+
 Every request uses `timeout_ms` as its deadline. The client sends the same
 `timeout_ms` to the daemon, which answers a request that ran past it with
 JSON-RPC error `-32000`; the client treats that reply as a timeout. A timed-out
 or unreachable daemon falls back to `tartan ir --format json` and `tartan
-verify --format json`, and the plugin reports the fallback once per run.
+verify --format json`, and the plugin reports the fallback once per run. When
+several methods of the same file fall back, the client reads that file once and
+answers every method from the same CLI result.
+
+### Per-method checks
+
+`Client#verify_method` and `Client#infer_method` ask about one symbol instead of
+a whole file. They send the same parameters as `verify_file` plus `symbol` in
+report spelling (`build`, `Owner#build`, `Owner.build`) to the daemon's
+`verify_method` and `infer_method` methods. `verify_method` returns a `Result`
+with that method's report and types; `infer_method` returns the declared and
+inferred types alone (`MethodTypes`) and starts no Lean run.
+
+A symbol the file does not produce raises `UnknownMethodError` with the
+daemon's message, rather than an empty result. The CLI has no single-method
+mode, so the fallback reads the whole file's `tartan ir` output and picks the
+method whose symbol matches; `verify_method` also runs `tartan verify` and keeps
+that method's report.
 
 ## Behavior
 
