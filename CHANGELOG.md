@@ -8,6 +8,7 @@
 - Added `Client#verify_method` and `Client#infer_method`, which ask the daemon about one symbol over `verify_method`/`infer_method`. An unknown symbol raises `UnknownMethodError` instead of returning an empty result, and the CLI fallback filters `tartan ir` by symbol.
 - The CLI fallback reads each file once even when documented mode asks about several of its methods.
 - `workspace` starts an auto-started daemon in the Lean project instead of the Ruby project, and file paths are sent absolute so the daemon checks the file the client names.
+- Added `docscribe-tartan-rbs`, a standalone RBS generator backed by TARTAN verdicts: proven and conditional methods get RBS signatures, while cutoff, refuted and missing methods stay `untyped` with an explicit unverified comment.
 
 
 ## [0.1.0] - 2026-12-17
