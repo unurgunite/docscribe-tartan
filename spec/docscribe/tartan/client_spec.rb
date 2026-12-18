@@ -236,6 +236,22 @@ RSpec.describe Docscribe::Tartan::Client do
     end
   end
 
+  it 'runs the CLI fallback once per file for repeated method requests' do
+    Dir.mktmpdir('tartan-method-cache-spec') do |dir|
+      binary, source = write_counting_cli(dir)
+      client = described_class.new(
+        binary_path: binary,
+        socket_path: File.join(Dir.tmpdir, 'tartan-missing.sock'),
+        auto_start_server: false
+      )
+      first = client.verify_method(symbol: 'Calc#build', path: source)
+      second = client.verify_method(symbol: 'Calc#total', path: source)
+
+      expect([first.reports.first['symbol'], second.reports.first['symbol']]).to eq(%w[Calc#build Calc#total])
+      expect(File.readlines(File.join(dir, 'cli.log'), chomp: true)).to eq(%w[ir verify])
+    end
+  end
+
   it 'answers infer_method from the CLI IR and rejects an unknown symbol' do
     Dir.mktmpdir('tartan-infer-cli-spec') do |dir|
       binary, source = write_fake_cli(dir)
@@ -302,6 +318,31 @@ RSpec.describe Docscribe::Tartan::Client do
         verify) cat #{Shellwords.escape(verify_path)} ;;
       esac
     SH
+  end
+
+  def write_counting_cli(dir)
+    ir_path = File.join(dir, 'ir.json')
+    verify_path = File.join(dir, 'verify.ndjson')
+    log_path = File.join(dir, 'cli.log')
+    binary = File.join(dir, 'tartan')
+    source = File.join(dir, 'sample file.rb')
+    methods = fake_ir_methods + [
+      { 'name' => 'total', 'owner' => 'Calc', 'class_method' => false, 'params' => [],
+        'return_type' => { 'kind' => 'int' } }
+    ]
+    File.write(ir_path, JSON.generate(methods))
+    File.write(verify_path, "#{fake_verify_line}\n#{fake_verify_line}\n")
+    File.write(binary, <<~SH)
+      #!/bin/sh
+      echo "$1" >> #{Shellwords.escape(log_path)}
+      case "$1" in
+        ir) cat #{Shellwords.escape(ir_path)} ;;
+        verify) cat #{Shellwords.escape(verify_path)} ;;
+      esac
+    SH
+    File.chmod(0o755, binary)
+    File.write(source, "class Calc\n  def build; end\n  def total; end\nend\n")
+    [binary, source]
   end
 
   def write_fake_cli(dir)

@@ -7,6 +7,7 @@
 - The client sends `timeout_ms` to the daemon and treats its `-32000` timeout reply as a timeout, falling back to the CLI with the same warning as an unreachable daemon.
 - The client sends `timeout_ms` to the daemon and treats its `-32000` timeout reply as a timeout, falling back to the CLI with the same warning as an unreachable daemon.
 - Added `Client#verify_method` and `Client#infer_method`, which ask the daemon about one symbol over `verify_method`/`infer_method`. An unknown symbol raises `UnknownMethodError` instead of returning an empty result, and the CLI fallback filters `tartan ir` by symbol.
+- The CLI fallback reads each file once even when documented mode asks about several of its methods.
 
 
 ## [0.1.0] - 2026-12-17

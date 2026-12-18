@@ -301,41 +301,55 @@ module Docscribe
         UnknownMethodError.new("#{error.message} (#{symbol})")
       end
 
-      # The CLI cannot check one method, so the fallback reads the whole file's
-      # IR, finds the symbol there, and picks its report by index.
-      def fallback_verify_method(symbol:, path:, source:, file:, declarations:, reason:)
+      # The CLI cannot check one method, so each fallback reads the whole file
+      # once and serves every requested symbol from that result.
+      def cli_file(path:, source:, file:, declarations:)
+        key = [path, source, file, declarations]
+        return @cli_file if @cli_file && @cli_file_key == key
+
+        data = load_cli_file(path: path, source: source, file: file, declarations: declarations)
+        @cli_file_key = key
+        @cli_file = data
+      end
+
+      def load_cli_file(path:, source:, file:, declarations:)
         cli_path, cleanup = cli_input(path, source, file)
         methods = parse_ir(cli_path, declarations)
-        name = file || path || cli_path
-        index = method_index(methods, symbol, name)
         reports = parse_verify(cli_path, declarations)
-        entry = cli_entry(methods[index], index, reports)
-        Result.new(
-          file: name,
+        {
+          methods: methods,
+          reports: reports,
           exit_code: @last_verify_code.to_i,
+          name: file || path || cli_path
+        }
+      ensure
+        cleanup&.call
+      end
+
+      def fallback_verify_method(symbol:, path:, source:, file:, declarations:, reason:)
+        data = cli_file(path: path, source: source, file: file, declarations: declarations)
+        index = method_index(data[:methods], symbol, data[:name])
+        entry = cli_entry(data[:methods][index], index, data[:reports])
+        Result.new(
+          file: data[:name],
+          exit_code: data[:exit_code],
           reports: entry ? [entry] : [],
           cutoffs: [],
           transport: :cli,
           warning: fallback_warning(reason)
         )
-      ensure
-        cleanup&.call
       end
 
       def fallback_infer_method(symbol:, path:, source:, file:, declarations:, reason:)
-        cli_path, cleanup = cli_input(path, source, file)
-        methods = parse_ir(cli_path, declarations)
-        name = file || path || cli_path
-        method = methods[method_index(methods, symbol, name)]
+        data = cli_file(path: path, source: source, file: file, declarations: declarations)
+        method = data[:methods][method_index(data[:methods], symbol, data[:name])]
         MethodTypes.new(
-          file: name,
+          file: data[:name],
           symbol: symbol_for_method(method),
           types: cli_types(method),
           transport: :cli,
           warning: fallback_warning(reason)
         )
-      ensure
-        cleanup&.call
       end
 
       def method_index(methods, symbol, name)
@@ -346,20 +360,15 @@ module Docscribe
       end
 
       def fallback_verify(path:, source:, file:, declarations:, reason:, warning: nil)
-        cli_path, cleanup = cli_input(path, source, file)
-        methods = parse_ir(cli_path, declarations)
-        reports = parse_verify(cli_path, declarations)
-        entries = build_cli_entries(methods, reports)
+        data = cli_file(path: path, source: source, file: file, declarations: declarations)
         Result.new(
-          file: file || path || cli_path,
-          exit_code: @last_verify_code.to_i,
-          reports: entries,
+          file: data[:name],
+          exit_code: data[:exit_code],
+          reports: build_cli_entries(data[:methods], data[:reports]),
           cutoffs: [],
           transport: :cli,
           warning: warning || fallback_warning(reason)
         )
-      ensure
-        cleanup&.call
       end
 
       def cli_input(path, source, file)
