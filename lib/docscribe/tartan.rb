@@ -27,6 +27,8 @@ require_relative 'tartan/result'
 require_relative 'tartan/client'
 require_relative 'tartan/method_walker'
 require_relative 'tartan/plugin'
+require_relative 'tartan/rbs'
+require_relative 'tartan/rbs_cli'
 
 module Docscribe
   module Tartan
