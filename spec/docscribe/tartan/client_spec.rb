@@ -7,18 +7,6 @@ require 'socket'
 require 'tmpdir'
 
 RSpec.describe Docscribe::Tartan::Client do
-  def handle_connection(socket, handler)
-    while (line = socket.gets)
-      request = JSON.parse(line)
-      response = handler.call(request)
-      socket.write("#{JSON.generate(response)}\n") if response
-    end
-  rescue IOError, Errno::EPIPE
-    nil
-  ensure
-    socket.close
-  end
-
   def rpc_response(request, result)
     { 'jsonrpc' => '2.0', 'id' => request['id'], 'result' => result }
   end
@@ -291,33 +279,16 @@ RSpec.describe Docscribe::Tartan::Client do
     FileUtils.rm_rf(dir)
   end
 
-  def fake_ir_methods
-    [
-      {
-        'name' => 'build',
-        'owner' => 'Calc',
-        'class_method' => false,
-        'params' => [],
-        'return_type' => {
-          'kind' => 'nominal', 'name' => 'Array',
-          'args' => [{ 'kind' => 'string' }]
-        }
-      }
-    ]
-  end
-
-  def fake_verify_line
-    JSON.generate('version' => 2, 'verdict' => 'proven', 'diagnostics' => [], 'hypotheses' => [])
-  end
-
-  def cli_script(ir_path, verify_path)
-    <<~SH
-      #!/bin/sh
-      case "$1" in
-        ir) cat #{Shellwords.escape(ir_path)} ;;
-        verify) cat #{Shellwords.escape(verify_path)} ;;
-      esac
-    SH
+  def handle_connection(socket, handler)
+    while (line = socket.gets)
+      request = JSON.parse(line)
+      response = handler.call(request)
+      socket.write("#{JSON.generate(response)}\n") if response
+    end
+  rescue IOError, Errno::EPIPE
+    nil
+  ensure
+    socket.close
   end
 
   def write_counting_cli(dir)
@@ -356,5 +327,34 @@ RSpec.describe Docscribe::Tartan::Client do
     File.chmod(0o755, binary)
     File.write(source, "class Calc\n  def build; end\nend\n")
     [binary, source]
+  end
+
+  def fake_ir_methods
+    [
+      {
+        'name' => 'build',
+        'owner' => 'Calc',
+        'class_method' => false,
+        'params' => [],
+        'return_type' => {
+          'kind' => 'nominal', 'name' => 'Array',
+          'args' => [{ 'kind' => 'string' }]
+        }
+      }
+    ]
+  end
+
+  def fake_verify_line
+    JSON.generate('version' => 2, 'verdict' => 'proven', 'diagnostics' => [], 'hypotheses' => [])
+  end
+
+  def cli_script(ir_path, verify_path)
+    <<~SH
+      #!/bin/sh
+      case "$1" in
+        ir) cat #{Shellwords.escape(ir_path)} ;;
+        verify) cat #{Shellwords.escape(verify_path)} ;;
+      esac
+    SH
   end
 end

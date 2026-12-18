@@ -101,13 +101,6 @@ module Docscribe
         parsed.size == raw.size ? parsed : nil
       end
 
-      def text(value)
-        return nil unless value.is_a?(String)
-
-        stripped = value.strip
-        stripped.empty? ? nil : stripped
-      end
-
       def parameter(raw)
         return nil unless raw.is_a?(Hash)
 
@@ -116,6 +109,13 @@ module Docscribe
         return nil if name.nil? || !type?(type)
 
         { 'name' => name, 'type' => type.strip, 'kind' => kind(raw['kind']) }
+      end
+
+      def text(value)
+        return nil unless value.is_a?(String)
+
+        stripped = value.strip
+        stripped.empty? ? nil : stripped
       end
 
       def kind(value)

@@ -11,3 +11,4 @@ gem 'rake', '>= 13.0'
 gem 'rspec'
 
 gem 'rubocop'
+gem 'rubocop-sorted_methods_by_call'

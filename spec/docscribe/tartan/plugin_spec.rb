@@ -3,10 +3,6 @@
 require 'stringio'
 
 RSpec.describe Docscribe::Tartan::CollectorPlugin do
-  def report(verdict: 'proven', diagnostics: [])
-    { 'version' => 2, 'verdict' => verdict, 'diagnostics' => diagnostics, 'hypotheses' => [] }
-  end
-
   def entry(symbol, return_type, params: [], verdict: 'proven', diagnostics: [])
     {
       'symbol' => symbol,
@@ -17,6 +13,10 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
         'inferred_return_type' => return_type
       }
     }
+  end
+
+  def report(verdict: 'proven', diagnostics: [])
+    { 'version' => 2, 'verdict' => verdict, 'diagnostics' => diagnostics, 'hypotheses' => [] }
   end
 
   def result_with(reports, warning: nil, transport: :socket)

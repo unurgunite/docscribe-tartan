@@ -59,11 +59,6 @@ module Docscribe
         value.empty? ? DEFAULTS['binary_path'] : value
       end
 
-      def mode
-        value = @raw['mode'].to_s
-        MODES.include?(value) ? value : DEFAULTS['mode']
-      end
-
       def verified_tag_name
         @raw['verified_tag_name'].to_s
       end
@@ -90,6 +85,11 @@ module Docscribe
 
       def warn_cutoffs?
         %w[verify_all strict].include?(mode)
+      end
+
+      def mode
+        value = @raw['mode'].to_s
+        MODES.include?(value) ? value : DEFAULTS['mode']
       end
 
       def timeout_ms
