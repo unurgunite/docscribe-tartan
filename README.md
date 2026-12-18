@@ -49,6 +49,7 @@ tartan:
   timeout_ms: 5000
   declarations:                    # optional path to a TARTAN declarations document
   method_scope: file               # file (default) or documented
+  workspace:                       # optional Lean project root for an auto-started daemon
 ```
 
 The plugin reads the `tartan:` section from the Docscribe config. Missing keys
@@ -90,6 +91,13 @@ The client connects to `TARTAN_SOCKET`, or
 `$XDG_CACHE_HOME/tartan/tartan.sock` when the variable is unset. If the socket
 is missing and `auto_start_server` is true, the client starts
 `tartan server --socket PATH` and stops it when the process exits.
+
+The daemon needs a Lean project, so the client starts it in `workspace` when
+that key is set. Point it at the TARTAN checkout (the directory that contains
+`lean/`) or at a directory with its own `lakefile`. When `workspace` is empty
+and `binary_path` is inside a checkout, the client uses that checkout. Relative
+file paths sent to the daemon are expanded against the Ruby process, so a
+daemon started elsewhere still checks the file the client means.
 
 Every request uses `timeout_ms` as its deadline. The client sends the same
 `timeout_ms` to the daemon, which answers a request that ran past it with

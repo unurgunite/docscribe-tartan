@@ -168,6 +168,7 @@ module Docscribe
 
         @client_for ||= Client.new(
           binary_path: config.binary_path,
+          workspace: config.workspace,
           timeout_ms: config.timeout_ms,
           auto_start_server: config.auto_start_server?
         )
