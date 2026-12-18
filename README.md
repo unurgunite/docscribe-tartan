@@ -80,9 +80,11 @@ The client connects to `TARTAN_SOCKET`, or
 is missing and `auto_start_server` is true, the client starts
 `tartan server --socket PATH` and stops it when the process exits.
 
-Every request uses `timeout_ms` as its deadline. A timed-out or unreachable
-daemon falls back to `tartan ir --format json` and `tartan verify --format
-json`, and the plugin reports the fallback once per run.
+Every request uses `timeout_ms` as its deadline. The client sends the same
+`timeout_ms` to the daemon, which answers a request that ran past it with
+JSON-RPC error `-32000`; the client treats that reply as a timeout. A timed-out
+or unreachable daemon falls back to `tartan ir --format json` and `tartan
+verify --format json`, and the plugin reports the fallback once per run.
 
 ## Behavior
 

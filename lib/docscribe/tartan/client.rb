@@ -13,7 +13,7 @@ module Docscribe
     class Client
       PROTOCOL_VERSION = 1
 
-      attr_reader :binary_path, :socket_path, :timeout_seconds, :auto_start_server
+      attr_reader :binary_path, :socket_path, :timeout_seconds, :timeout_ms, :auto_start_server
 
       def self.default_socket_path
         override = ENV['TARTAN_SOCKET']
@@ -27,6 +27,8 @@ module Docscribe
       def initialize(binary_path: 'tartan', socket_path: nil, timeout_ms: 5000, auto_start_server: true)
         @binary_path = binary_path.to_s
         @socket_path = socket_path.to_s.empty? ? self.class.default_socket_path : socket_path.to_s
+        @timeout_ms = timeout_ms.to_i
+        @timeout_ms = 1 unless @timeout_ms.positive?
         @timeout_seconds = timeout_seconds_for(timeout_ms)
         @auto_start_server = auto_start_server
         @started_pid = nil
@@ -75,6 +77,10 @@ module Docscribe
         params = build_source_params(path, source, language, file) ||
                  raise(ArgumentError, 'path or source is required')
         params['declarations'] = declarations if declarations
+        # tartan answers a request that ran past its own deadline with JSON-RPC
+        # error -32000 instead of leaving the socket open, so the daemon knows
+        # the same deadline the client does.
+        params['timeout_ms'] = @timeout_ms
         params
       end
 
@@ -170,7 +176,11 @@ module Docscribe
         raise TransportError, 'tartan server returned a non-object response' unless response.is_a?(Hash)
 
         if (error = response['error'])
-          raise RpcError.new(error['message'] || 'tartan JSON-RPC error', code: error['code'])
+          code = error['code']
+          message = error['message'] || 'tartan JSON-RPC error'
+          raise TimeoutError, message if code == -32_000
+
+          raise RpcError.new(message, code: code)
         end
 
         response['result']

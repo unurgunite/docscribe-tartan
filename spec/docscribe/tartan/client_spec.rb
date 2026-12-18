@@ -62,7 +62,8 @@ RSpec.describe Docscribe::Tartan::Client do
       expected_params = {
         'source' => 'def build; end',
         'language' => 'ruby',
-        'file' => 'lib/sample.rb'
+        'file' => 'lib/sample.rb',
+        'timeout_ms' => 5000
       }
       expect(captured['params']).to eq(expected_params)
       expect(result.transport).to eq(:socket)
@@ -85,6 +86,37 @@ RSpec.describe Docscribe::Tartan::Client do
 
       expect(results.map(&:file)).to eq(%w[lib/a.rb lib/b.rb])
       expect(results.map(&:transport)).to eq(%i[socket socket])
+    end
+  end
+
+  it 'falls back to the CLI when the daemon answers that the request timed out' do
+    Dir.mktmpdir('tartan-timeout-spec') do |dir|
+      binary, source = write_fake_cli(dir)
+      path = File.join(dir, 'tartan.sock')
+      server = UNIXServer.new(path)
+      thread = Thread.new do
+        socket = server.accept
+        request = JSON.parse(socket.gets)
+        socket.puts JSON.generate('jsonrpc' => '2.0', 'id' => request['id'],
+                                  'error' => {
+                                    'code' => -32_000,
+                                    'message' => 'request timed out after 5000 ms'
+                                  })
+        socket.close
+      rescue IOError, Errno::EPIPE
+        nil
+      end
+      begin
+        client = described_class.new(binary_path: binary, socket_path: path, auto_start_server: false)
+        result = client.verify_file(path: source)
+
+        expect(result.transport).to eq(:cli)
+        expect(result.warning).to include('request timed out')
+        expect(result.warning).to include('using CLI fallback')
+      ensure
+        server.close
+        thread.kill
+      end
     end
   end
 
