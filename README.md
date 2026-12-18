@@ -95,7 +95,9 @@ Every request uses `timeout_ms` as its deadline. The client sends the same
 `timeout_ms` to the daemon, which answers a request that ran past it with
 JSON-RPC error `-32000`; the client treats that reply as a timeout. A timed-out
 or unreachable daemon falls back to `tartan ir --format json` and `tartan
-verify --format json`, and the plugin reports the fallback once per run.
+verify --format json`, and the plugin reports the fallback once per run. When
+several methods of the same file fall back, the client reads that file once and
+answers every method from the same CLI result.
 
 ### Per-method checks
 
