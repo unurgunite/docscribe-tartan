@@ -14,5 +14,8 @@ module Docscribe
         end
       end
     end
+
+    # The declared and inferred types of one method, without a verdict.
+    MethodTypes = Struct.new(:file, :symbol, :types, :transport, :warning, keyword_init: true)
   end
 end

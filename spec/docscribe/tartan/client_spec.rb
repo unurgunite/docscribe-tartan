@@ -160,6 +160,102 @@ RSpec.describe Docscribe::Tartan::Client do
       .to raise_error(Docscribe::Tartan::UnavailableError, /tartan binary not found/)
   end
 
+  it 'checks one method over the socket and returns its single report' do
+    captured = nil
+    handler = lambda do |request|
+      captured = request
+      rpc_response(request, raw_result)
+    end
+    with_fake_handler(handler) do |path|
+      client = described_class.new(socket_path: path, auto_start_server: false)
+      result = client.verify_method(symbol: 'Calc#build', source: 'def build; end', file: 'lib/sample.rb')
+
+      expect(captured['method']).to eq('verify_method')
+      expect(captured['params']).to include(
+        'symbol' => 'Calc#build',
+        'source' => 'def build; end',
+        'file' => 'lib/sample.rb',
+        'timeout_ms' => 5000
+      )
+      expect(result.reports.map { |report| report['symbol'] }).to eq(['Calc#build'])
+      expect(result.transport).to eq(:socket)
+    end
+  end
+
+  it 'asks the daemon for one method types without a verdict' do
+    captured = nil
+    types = { 'params' => [], 'return_type' => { 'kind' => 'int' }, 'inferred_return_type' => { 'kind' => 'int' } }
+    handler = lambda do |request|
+      captured = request
+      rpc_response(request, { 'file' => 'lib/sample.rb', 'symbol' => 'Calc#build', 'types' => types })
+    end
+    with_fake_handler(handler) do |path|
+      client = described_class.new(socket_path: path, auto_start_server: false)
+      result = client.infer_method(symbol: 'Calc#build', source: 'def build; end', file: 'lib/sample.rb')
+
+      expect(captured['method']).to eq('infer_method')
+      expect(captured['params']).to include('symbol' => 'Calc#build', 'timeout_ms' => 5000)
+      expect(result.symbol).to eq('Calc#build')
+      expect(result.types['return_type']).to eq({ 'kind' => 'int' })
+      expect(result.transport).to eq(:socket)
+    end
+  end
+
+  it 'raises UnknownMethodError when the daemon reports an unknown symbol' do
+    handler = lambda do |request|
+      {
+        'jsonrpc' => '2.0',
+        'id' => request['id'],
+        'error' => { 'code' => -32_602, 'message' => 'no method Calc#nope in lib/sample.rb' }
+      }
+    end
+    with_fake_handler(handler) do |path|
+      client = described_class.new(socket_path: path, auto_start_server: false)
+
+      expect { client.verify_method(symbol: 'Calc#nope', source: 'def build; end') }
+        .to raise_error(Docscribe::Tartan::UnknownMethodError, /no method Calc#nope/)
+      expect { client.infer_method(symbol: 'Calc#nope', source: 'def build; end') }
+        .to raise_error(Docscribe::Tartan::UnknownMethodError, /no method Calc#nope/)
+    end
+  end
+
+  it 'filters the CLI fallback to the requested method for verify_method' do
+    Dir.mktmpdir('tartan-method-cli-spec') do |dir|
+      binary, source = write_fake_cli(dir)
+      client = described_class.new(
+        binary_path: binary,
+        socket_path: File.join(Dir.tmpdir, 'tartan-missing.sock'),
+        auto_start_server: false
+      )
+      result = client.verify_method(symbol: 'Calc#build', path: source)
+
+      expect(result.transport).to eq(:cli)
+      expect(result.warning).to include('using CLI fallback')
+      expect(result.reports.map { |report| report['symbol'] }).to eq(['Calc#build'])
+      expect(result.reports.first.dig('types', 'return_type', 'name')).to eq('Array')
+    end
+  end
+
+  it 'answers infer_method from the CLI IR and rejects an unknown symbol' do
+    Dir.mktmpdir('tartan-infer-cli-spec') do |dir|
+      binary, source = write_fake_cli(dir)
+      client = described_class.new(
+        binary_path: binary,
+        socket_path: File.join(Dir.tmpdir, 'tartan-missing.sock'),
+        auto_start_server: false
+      )
+      result = client.infer_method(symbol: 'Calc#build', path: source)
+
+      expect(result.transport).to eq(:cli)
+      expect(result.symbol).to eq('Calc#build')
+      expect(result.types['inferred_return_type']['kind']).to eq('nominal')
+      expect { client.verify_method(symbol: 'Calc#nope', path: source) }
+        .to raise_error(Docscribe::Tartan::UnknownMethodError, /no method Calc#nope/)
+      expect { client.infer_method(symbol: 'Calc#nope', path: source) }
+        .to raise_error(Docscribe::Tartan::UnknownMethodError, /no method Calc#nope/)
+    end
+  end
+
   def with_fake_handler(handler)
     dir = Dir.mktmpdir('tartan-handler-spec')
     path = File.join(dir, 'tartan.sock')

@@ -86,6 +86,21 @@ JSON-RPC error `-32000`; the client treats that reply as a timeout. A timed-out
 or unreachable daemon falls back to `tartan ir --format json` and `tartan
 verify --format json`, and the plugin reports the fallback once per run.
 
+### Per-method checks
+
+`Client#verify_method` and `Client#infer_method` ask about one symbol instead of
+a whole file. They send the same parameters as `verify_file` plus `symbol` in
+report spelling (`build`, `Owner#build`, `Owner.build`) to the daemon's
+`verify_method` and `infer_method` methods. `verify_method` returns a `Result`
+with that method's report and types; `infer_method` returns the declared and
+inferred types alone (`MethodTypes`) and starts no Lean run.
+
+A symbol the file does not produce raises `UnknownMethodError` with the
+daemon's message, rather than an empty result. The CLI has no single-method
+mode, so the fallback reads the whole file's `tartan ir` output and picks the
+method whose symbol matches; `verify_method` also runs `tartan verify` and keeps
+that method's report.
+
 ## Behavior
 
 - Only `proven` and `conditional` methods receive type overrides. `Object` and
