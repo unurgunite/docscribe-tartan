@@ -14,7 +14,8 @@ module Docscribe
         'verified_tag_text' => 'Verified by TARTAN (Lean 4)',
         'timeout_ms' => 5000,
         'declarations' => nil,
-        'method_scope' => 'file'
+        'method_scope' => 'file',
+        'workspace' => nil
       }.freeze
 
       MODES = %w[fallback_and_verify fallback_only verify_all strict].freeze
@@ -72,6 +73,14 @@ module Docscribe
       # inferred from its own body.
       def declarations
         value = @raw['declarations'].to_s
+        value.empty? ? nil : value
+      end
+
+      # Directory the auto-started daemon runs in: the Lean project root or
+      # the TARTAN checkout.  Without it the daemon starts where Docscribe
+      # runs, which has no Lean project in a normal Ruby application.
+      def workspace
+        value = @raw['workspace'].to_s
         value.empty? ? nil : value
       end
 

@@ -13,7 +13,7 @@ module Docscribe
     class Client
       PROTOCOL_VERSION = 1
 
-      attr_reader :binary_path, :socket_path, :timeout_seconds, :timeout_ms, :auto_start_server
+      attr_reader :binary_path, :socket_path, :timeout_seconds, :timeout_ms, :auto_start_server, :workspace
 
       def self.default_socket_path
         override = ENV['TARTAN_SOCKET']
@@ -24,9 +24,11 @@ module Docscribe
         File.join(base, 'tartan', 'tartan.sock')
       end
 
-      def initialize(binary_path: 'tartan', socket_path: nil, timeout_ms: 5000, auto_start_server: true)
+      def initialize(binary_path: 'tartan', socket_path: nil, timeout_ms: 5000, auto_start_server: true,
+                     workspace: nil)
         @binary_path = binary_path.to_s
         @socket_path = socket_path.to_s.empty? ? self.class.default_socket_path : socket_path.to_s
+        @workspace = workspace_path(workspace) || workspace_from_binary(@binary_path)
         @timeout_ms = timeout_ms.to_i
         @timeout_ms = 1 unless @timeout_ms.positive?
         @timeout_seconds = timeout_seconds_for(timeout_ms)
@@ -45,6 +47,7 @@ module Docscribe
       end
 
       def verify_file(path: nil, source: nil, language: nil, file: nil, declarations: nil)
+        path = absolute_path(path)
         params = verify_params(path: path, source: source, language: language, file: file,
                                declarations: declarations)
         raw = rpc('verify', params)
@@ -55,6 +58,7 @@ module Docscribe
 
       def verify_method(symbol:, path: nil, source: nil, language: nil, file: nil, declarations: nil)
         symbol = require_symbol(symbol)
+        path = absolute_path(path)
         params = verify_params(path: path, source: source, language: language, file: file,
                                declarations: declarations)
         params['symbol'] = symbol
@@ -71,6 +75,7 @@ module Docscribe
 
       def infer_method(symbol:, path: nil, source: nil, language: nil, file: nil, declarations: nil)
         symbol = require_symbol(symbol)
+        path = absolute_path(path)
         params = verify_params(path: path, source: source, language: language, file: file,
                                declarations: declarations)
         params['symbol'] = symbol
@@ -93,6 +98,7 @@ module Docscribe
 
       def check_batch(paths, declarations: nil)
         requests = paths.map do |path|
+          path = absolute_path(path)
           ['verify', verify_params(path: path, source: nil, language: nil, file: nil, declarations: declarations)]
         end
         rpc_batch(requests).map { |raw| normalize_result(raw, transport: :socket) }
@@ -106,16 +112,46 @@ module Docscribe
 
       private
 
-      def timeout_seconds_for(timeout_ms)
-        value = timeout_ms.to_f / 1000.0
-        value.positive? ? value : 0.5
-      end
-
       def require_symbol(symbol)
         value = symbol.to_s
         raise ArgumentError, 'symbol is required' if value.empty?
 
         value
+      end
+
+      # The daemon resolves a relative `path` against its own working
+      # directory, which is not the project when it was started for another
+      # checkout, so the client always sends the file it means.
+      def absolute_path(path)
+        return nil if path.nil?
+
+        File.expand_path(path.to_s)
+      end
+
+      def workspace_path(workspace)
+        value = workspace.to_s
+        value.empty? ? nil : File.expand_path(value)
+      end
+
+      # A binary inside a checkout already tells us where the Lean project is,
+      # so `binary_path` alone is enough for the common development setup.
+      def workspace_from_binary(binary_path)
+        path = File.expand_path(binary_path)
+        return nil unless File.file?(path)
+
+        root = File.expand_path('..', File.dirname(path))
+        lean_project?(root) ? root : nil
+      end
+
+      def timeout_seconds_for(timeout_ms)
+        value = timeout_ms.to_f / 1000.0
+        value.positive? ? value : 0.5
+      end
+
+      def lean_project?(dir)
+        %w[lakefile.lean lakefile.toml lean/lakefile.lean lean/lakefile.toml].any? do |name|
+          File.exist?(File.join(dir, name))
+        end
       end
 
       def verify_params(path:, source:, language:, file:, declarations:)
@@ -233,8 +269,11 @@ module Docscribe
 
       def start_server!
         @start_attempted = true
-        pid = Process.spawn(@binary_path, 'server', '--socket', @socket_path,
-                            out: File::NULL, err: File::NULL)
+        raise UnavailableError, "tartan workspace not found: #{@workspace}" if @workspace && !Dir.exist?(@workspace)
+
+        options = { out: File::NULL, err: File::NULL }
+        options[:chdir] = @workspace if @workspace
+        pid = Process.spawn(@binary_path, 'server', '--socket', @socket_path, **options)
         @started_pid = pid
         register_at_exit
         wait_for_server(pid)

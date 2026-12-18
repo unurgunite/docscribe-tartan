@@ -72,9 +72,51 @@ RSpec.describe Docscribe::Tartan::Client do
       client = described_class.new(socket_path: path, auto_start_server: false)
       results = client.check_batch(%w[lib/a.rb lib/b.rb])
 
-      expect(results.map(&:file)).to eq(%w[lib/a.rb lib/b.rb])
+      expect(results.map(&:file)).to eq(%w[lib/a.rb lib/b.rb].map { |path| File.expand_path(path) })
       expect(results.map(&:transport)).to eq(%i[socket socket])
     end
+  end
+
+  it 'starts an auto-started daemon in the configured workspace' do
+    Dir.mktmpdir('tartan-workspace-spec') do |dir|
+      workspace = File.join(dir, 'checkout')
+      FileUtils.mkdir_p(workspace)
+      binary = File.join(dir, 'tartan')
+      log = File.join(dir, 'pwd')
+      File.write(binary, "#!/bin/sh\n/bin/pwd > #{Shellwords.escape(log)}\n")
+      File.chmod(0o755, binary)
+
+      client = described_class.new(binary_path: binary, socket_path: File.join(Dir.tmpdir, 'tartan-workspace.sock'),
+                                   timeout_ms: 100, workspace: workspace)
+      expect { client.ping }.to raise_error(Docscribe::Tartan::DaemonUnavailable)
+      expect(File.realpath(File.read(log).strip)).to eq(File.realpath(workspace))
+    end
+  end
+
+  it 'uses the checkout around a local binary as the workspace' do
+    Dir.mktmpdir('tartan-inferred-workspace-spec') do |dir|
+      checkout = File.join(dir, 'checkout')
+      FileUtils.mkdir_p(File.join(checkout, 'bin'))
+      FileUtils.mkdir_p(File.join(checkout, 'lean'))
+      File.write(File.join(checkout, 'lean', 'lakefile.lean'), '')
+      binary = File.join(checkout, 'bin', 'tartan')
+      log = File.join(dir, 'pwd')
+      File.write(binary, "#!/bin/sh\n/bin/pwd > #{Shellwords.escape(log)}\n")
+      File.chmod(0o755, binary)
+
+      client = described_class.new(binary_path: binary, socket_path: File.join(Dir.tmpdir, 'tartan-workspace.sock'),
+                                   timeout_ms: 100)
+      expect { client.ping }.to raise_error(Docscribe::Tartan::DaemonUnavailable)
+      expect(File.realpath(File.read(log).strip)).to eq(File.realpath(checkout))
+    end
+  end
+
+  it 'reports a workspace that does not exist' do
+    client = described_class.new(binary_path: '/bin/sh', socket_path: File.join(Dir.tmpdir, 'tartan-missing.sock'),
+                                 workspace: '/nonexistent/tartan', timeout_ms: 100)
+
+    expect { client.ping }
+      .to raise_error(Docscribe::Tartan::UnavailableError, /workspace not found/)
   end
 
   it 'falls back to the CLI when the daemon answers that the request timed out' do

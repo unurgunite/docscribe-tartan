@@ -13,6 +13,7 @@ RSpec.describe Docscribe::Tartan::Configuration do
     expect(config.verified_tag_text).to eq('Verified by TARTAN (Lean 4)')
     expect(config.timeout_ms).to eq(5000)
     expect(config.method_scope).to eq('file')
+    expect(config.workspace).to be_nil
   end
 
   it 'reads the tartan section of a docscribe config' do
@@ -38,5 +39,10 @@ RSpec.describe Docscribe::Tartan::Configuration do
   it 'accepts documented method_scope and falls back for an unknown scope' do
     expect(described_class.new('method_scope' => 'documented').method_scope).to eq('documented')
     expect(described_class.new('method_scope' => 'everything').method_scope).to eq('file')
+  end
+
+  it 'reads a workspace path and treats an empty one as unset' do
+    expect(described_class.new('workspace' => '/srv/tartan').workspace).to eq('/srv/tartan')
+    expect(described_class.new('workspace' => '').workspace).to be_nil
   end
 end
