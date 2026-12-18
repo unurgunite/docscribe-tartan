@@ -78,6 +78,19 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
     file&.unlink
   end
 
+  def build_method_plugin(results_by_symbol, calls, config: {})
+    client = Object.new
+    client.define_singleton_method(:verify_file) { |**| raise 'verify_file must not be called' }
+    client.define_singleton_method(:verify_method) do |symbol:, **|
+      calls << symbol
+      results_by_symbol.fetch(symbol) { raise Docscribe::Tartan::UnknownMethodError, "no method #{symbol}" }
+    end
+    described_class.new(
+      configuration: Docscribe::Tartan::Configuration.new(config),
+      client: client
+    )
+  end
+
   let(:source) do
     <<~RUBY
       class Calc
@@ -247,5 +260,79 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
 
     expect(captured.map { |call| call[:declarations] }).to eq([nil, nil])
     expect(errors.string.lines.grep(/^docscribe-tartan: cannot read declarations/).size).to eq(1)
+  end
+
+  it 'checks only methods with a YARD tag when method_scope is documented' do
+    documented_source = <<~RUBY
+      class Calc
+        # @api private
+        def build(name)
+          unknown_call
+        end
+
+        def hidden(name)
+          unknown_call
+        end
+      end
+    RUBY
+    calls = []
+    entries = [entry('Calc#build', { 'kind' => 'int' },
+                     params: [{ 'name' => 'name', 'type' => { 'kind' => 'string' } }])]
+    plugin = build_method_plugin({ 'Calc#build' => result_with(entries) }, calls,
+                                 config: { 'method_scope' => 'documented' })
+    output = inline_with(plugin, documented_source)
+
+    expect(calls).to eq(['Calc#build'])
+    expect(output).to include('@return [Integer]')
+    expect(output).to include('@param [String] name')
+    expect(output).to include('@note Verified by TARTAN (Lean 4)')
+    expect(output.scan('@note Verified by TARTAN').size).to eq(1)
+  end
+
+  it 'sends nothing when no method carries a YARD tag' do
+    calls = []
+    plugin = build_method_plugin({}, calls, config: { 'method_scope' => 'documented' })
+    output = inline_with(plugin, <<~RUBY)
+      class Calc
+        def build(name)
+          unknown_call
+        end
+      end
+    RUBY
+
+    expect(calls).to eq([])
+    expect(output).not_to include('@note Verified by TARTAN')
+  end
+
+  it 'skips a documented method the daemon does not know about and keeps the rest' do
+    documented_source = <<~RUBY
+      class Calc
+        # @api private
+        def build(name)
+          unknown_call
+        end
+
+        # @return [Object]
+        def missing(name)
+          unknown_call
+        end
+      end
+    RUBY
+    calls = []
+    entries = [entry('Calc#build', { 'kind' => 'int' })]
+    plugin = build_method_plugin({ 'Calc#build' => result_with(entries) }, calls,
+                                 config: { 'method_scope' => 'documented' })
+    errors = StringIO.new
+    original = $stderr
+    begin
+      $stderr = errors
+      output = inline_with(plugin, documented_source)
+    ensure
+      $stderr = original
+    end
+
+    expect(calls).to eq(%w[Calc#build Calc#missing])
+    expect(output).to include('@return [Integer]')
+    expect(errors.string).to include('docscribe-tartan: no method Calc#missing')
   end
 end

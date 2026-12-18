@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'docscribe/parsing'
 require 'tempfile'
 
 module Docscribe
@@ -23,6 +24,7 @@ module Docscribe
         return [] unless config.enabled?
 
         methods = MethodWalker.collect(ast)
+        methods = documented_methods(config, methods, buffer)
         return [] if methods.empty?
 
         result = verify(config, methods, buffer)
@@ -58,12 +60,91 @@ module Docscribe
       # it the daemon would compare the inferred type with itself.
       def verify(config, methods, buffer)
         document = declarations_document(config, methods)
-        return verify_source(config, buffer, nil) if document.nil?
+        return verify_methods(config, methods, buffer, document) if config.method_scope == 'documented'
+
+        with_declarations(document) { |path| verify_source(config, buffer, path) }
+      end
+
+      def with_declarations(document)
+        return yield(nil) if document.nil?
 
         Tempfile.create(['docscribe-tartan-declarations', '.json']) do |file|
           file.write(document)
           file.flush
-          verify_source(config, buffer, file.path)
+          yield(file.path)
+        end
+      end
+
+      # `documented` scope sends one request per method that has a YARD tag, so
+      # a file full of untagged methods costs no verification at all.
+      def verify_methods(config, methods, buffer, document)
+        with_declarations(document) do |path|
+          results = methods.filter_map { |method| verify_one_method(config, method, buffer, path) }
+          merge_method_results(buffer, results)
+        end
+      end
+
+      def verify_one_method(config, method, buffer, path)
+        client_for(config).verify_method(
+          symbol: method.symbol,
+          path: buffer.name,
+          source: buffer.source,
+          file: buffer.name,
+          language: 'ruby',
+          declarations: path
+        )
+      rescue UnknownMethodError => e
+        warn_once("unknown:#{method.symbol}", "docscribe-tartan: #{e.message}")
+        nil
+      end
+
+      def merge_method_results(buffer, results)
+        warnings = results.filter_map(&:warning).uniq
+        Result.new(
+          file: buffer.name.to_s,
+          exit_code: results.map(&:exit_code).max || 0,
+          reports: results.flat_map(&:reports),
+          cutoffs: results.flat_map(&:cutoffs),
+          transport: results.first&.transport,
+          warning: warnings.empty? ? nil : warnings.join('; ')
+        )
+      end
+
+      def documented_methods(config, methods, buffer)
+        return methods unless config.method_scope == 'documented'
+
+        comments = comment_lines(buffer)
+        methods.select { |method| yard_tagged?(method, comments) }
+      end
+
+      def comment_lines(buffer)
+        parsed = Docscribe::Parsing.parse_with_comments(buffer.source.to_s, file: buffer.name.to_s)
+        comments = parsed && parsed[1]
+        return {} unless comments
+
+        comments.each_with_object({}) do |comment, memo|
+          memo[comment.location.line] = comment.text.to_s
+        end
+      end
+
+      # Walks up from the def (or its sig block) through the comment lines
+      # directly above it and looks for a YARD tag such as `@return`.
+      def yard_tagged?(method, comments)
+        first_line = method_lines(method).min
+        return false unless first_line
+
+        line = first_line - 1
+        while (text = comments[line])
+          return true if text.match?(/@\w+/)
+
+          line -= 1
+        end
+        false
+      end
+
+      def method_lines(method)
+        [method.node, method.anchor_node].filter_map do |node|
+          node.loc.line if node.respond_to?(:loc) && node.loc
         end
       end
 
