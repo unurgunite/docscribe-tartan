@@ -122,6 +122,41 @@ mode, so the fallback reads the whole file's `tartan ir` output and picks the
 method whose symbol matches; `verify_method` also runs `tartan verify` and keeps
 that method's report.
 
+## Verified RBS
+
+`exe/docscribe-tartan-rbs` turns TARTAN verdicts into RBS files. Docscribe's
+`rbs` command has no plugin hook, so the gem ships this separate executable:
+
+```bash
+bundle exec docscribe-tartan-rbs --dry-run lib
+bundle exec docscribe-tartan-rbs --output sig lib
+```
+
+It reads each Ruby file, asks TARTAN about every method (using `declarations`
+and the daemon settings from the same `tartan:` section as the plugin), and
+writes `sig/<path>.rbs` unless `--dry-run` is given. Existing files are kept
+unless `--force` is passed; `--config path/to/docscribe.yml` selects a non-default
+configuration. Files with no methods or unparseable source produce no output
+and exit non-zero.
+
+Every method stays in the output and carries a comment:
+
+- `# TARTAN verified: proven (Lean 4)` or `# TARTAN verified: conditional (Lean 4)`
+  for a verified signature, with RBS types (`Array[String]`, `String | nil`,
+  `[Integer, String]`).
+- `# TARTAN unverified: <verdict or cutoff reason>` for a cutoff, a refuted
+  goal or a missing report. That signature uses `untyped` for its parameters
+  and return type, so a cutoff is never presented as a proven type.
+
+```rbs
+class Calc
+  # TARTAN verified: proven (Lean 4)
+  def build: (String name) -> Array[String]
+  # TARTAN unverified: cutoff.missing_contract
+  def hidden: () -> untyped
+end
+```
+
 ## Behavior
 
 - Only `proven` and `conditional` methods receive type overrides. `Object` and
