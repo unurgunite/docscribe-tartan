@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require 'docscribe/parsing'
 require 'tempfile'
 
 module Docscribe
@@ -23,11 +22,11 @@ module Docscribe
         config = resolved_configuration
         return [] unless config.enabled?
 
-        methods = MethodWalker.collect(ast)
-        methods = documented_methods(config, methods, buffer)
+        all_methods = MethodWalker.collect(ast)
+        methods = documented_methods(config, all_methods, buffer)
         return [] if methods.empty?
 
-        result = verify(config, methods, buffer)
+        result = verify(config, methods, buffer, all_methods)
         warn_once(:fallback, "docscribe-tartan: #{result.warning}") if result.warning
         build_insertions(methods, result, config)
       rescue Error => e
@@ -58,8 +57,8 @@ module Docscribe
       # defines, so the daemon proves each method against its declared type.  A
       # document that describes nothing in this file is not sent at all: without
       # it the daemon would compare the inferred type with itself.
-      def verify(config, methods, buffer)
-        document = declarations_document(config, methods)
+      def verify(config, methods, buffer, all_methods = methods)
+        document = declarations_document(config, all_methods)
         return verify_methods(config, methods, buffer, document) if config.method_scope == 'documented'
 
         with_declarations(document) { |path| verify_source(config, buffer, path) }
@@ -113,29 +112,21 @@ module Docscribe
       def documented_methods(config, methods, buffer)
         return methods unless config.method_scope == 'documented'
 
-        comments = comment_lines(buffer)
-        methods.select { |method| yard_tagged?(method, comments) }
-      end
-
-      def comment_lines(buffer)
-        parsed = Docscribe::Parsing.parse_with_comments(buffer.source.to_s, file: buffer.name.to_s)
-        comments = parsed && parsed[1]
-        return {} unless comments
-
-        comments.each_with_object({}) do |comment, memo|
-          memo[comment.location.line] = comment.text.to_s
-        end
+        lines = buffer.source.to_s.lines
+        methods.select { |method| yard_tagged?(method, lines) }
       end
 
       # Walks up from the def (or its sig block) through the comment lines
-      # directly above it and looks for a YARD tag such as `@return`.
-      def yard_tagged?(method, comments)
+      # directly above it and looks for a YARD tag at the start of a comment.
+      def yard_tagged?(method, lines)
         first_line = method_lines(method).min
         return false unless first_line
 
-        line = first_line - 1
-        while (text = comments[line])
-          return true if text.match?(/@\w+/)
+        line = first_line - 2
+        while line >= 0
+          text = lines[line].to_s.strip
+          return false unless text.start_with?('#')
+          return true if text.match?(/\A#+\s*@\w+/)
 
           line -= 1
         end

@@ -304,6 +304,31 @@ RSpec.describe Docscribe::Tartan::CollectorPlugin do
     expect(output).not_to include('@note Verified by TARTAN')
   end
 
+  it 'selects a multi-line YARD block and ignores prose comments with an email' do
+    documented_source = <<~RUBY
+      class Calc
+        # Contact team@example.com when this fails.
+        def build(name)
+          unknown_call
+        end
+
+        # Builds a value.
+        # @return [Integer]
+        def total(count)
+          count
+        end
+      end
+    RUBY
+    calls = []
+    entries = [entry('Calc#total', { 'kind' => 'int' })]
+    plugin = build_method_plugin({ 'Calc#total' => result_with(entries) }, calls,
+                                 config: { 'method_scope' => 'documented' })
+    output = inline_with(plugin, documented_source)
+
+    expect(calls).to eq(['Calc#total'])
+    expect(output).to include('@return [Integer]')
+  end
+
   it 'skips a documented method the daemon does not know about and keeps the rest' do
     documented_source = <<~RUBY
       class Calc
