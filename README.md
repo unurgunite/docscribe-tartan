@@ -67,11 +67,11 @@ use the defaults above.
 
 `method_scope: file` (the default) verifies the whole source in one request and
 replaces types for every proven method. `method_scope: documented` checks only
-the methods that have a YARD tag (such as `@return` or `@param`) in the comment
-block above the `def` (or its `sig`), one `verify_method` request per symbol.
-Untagged methods are left to Docscribe inference, and a method the daemon does
-not know about is skipped with one warning while the rest of the file is still
-checked.
+the methods that have a YARD tag (such as `@return` or `@param`) in a `#`
+comment or a `=begin`/`=end` block directly above the `def` (or its `sig`), one
+`verify_method` request per symbol. Untagged methods are left to Docscribe
+inference, and a method the daemon does not know about is skipped with one
+warning while the rest of the file is still checked.
 
 ### Declarations
 
