@@ -53,6 +53,44 @@ module Docscribe
         verify_file(source: source, language: language, file: file, declarations: declarations)
       end
 
+      def verify_method(symbol:, path: nil, source: nil, language: nil, file: nil, declarations: nil)
+        symbol = require_symbol(symbol)
+        params = verify_params(path: path, source: source, language: language, file: file,
+                               declarations: declarations)
+        params['symbol'] = symbol
+        raw = rpc('verify_method', params)
+        normalize_result(raw, transport: :socket)
+      rescue DaemonUnavailable, TransportError => e
+        fallback_verify_method(symbol: symbol, path: path, source: source, file: file,
+                               declarations: declarations, reason: e)
+      rescue RpcError => e
+        raise lookup_error(e, symbol) if e.code == -32_602
+
+        raise e
+      end
+
+      def infer_method(symbol:, path: nil, source: nil, language: nil, file: nil, declarations: nil)
+        symbol = require_symbol(symbol)
+        params = verify_params(path: path, source: source, language: language, file: file,
+                               declarations: declarations)
+        params['symbol'] = symbol
+        raw = rpc('infer_method', params)
+        MethodTypes.new(
+          file: raw['file'].to_s,
+          symbol: raw['symbol'].to_s,
+          types: raw['types'] || {},
+          transport: :socket,
+          warning: nil
+        )
+      rescue DaemonUnavailable, TransportError => e
+        fallback_infer_method(symbol: symbol, path: path, source: source, file: file,
+                              declarations: declarations, reason: e)
+      rescue RpcError => e
+        raise lookup_error(e, symbol) if e.code == -32_602
+
+        raise e
+      end
+
       def check_batch(paths, declarations: nil)
         requests = paths.map do |path|
           ['verify', verify_params(path: path, source: nil, language: nil, file: nil, declarations: declarations)]
@@ -252,6 +290,61 @@ module Docscribe
         "tartan server unavailable (#{error.message}); using CLI fallback"
       end
 
+      def require_symbol(symbol)
+        value = symbol.to_s
+        raise ArgumentError, 'symbol is required' if value.empty?
+
+        value
+      end
+
+      def lookup_error(error, symbol)
+        UnknownMethodError.new("#{error.message} (#{symbol})")
+      end
+
+      # The CLI cannot check one method, so the fallback reads the whole file's
+      # IR, finds the symbol there, and picks its report by index.
+      def fallback_verify_method(symbol:, path:, source:, file:, declarations:, reason:)
+        cli_path, cleanup = cli_input(path, source, file)
+        methods = parse_ir(cli_path, declarations)
+        name = file || path || cli_path
+        index = method_index(methods, symbol, name)
+        reports = parse_verify(cli_path, declarations)
+        entry = cli_entry(methods[index], index, reports)
+        Result.new(
+          file: name,
+          exit_code: @last_verify_code.to_i,
+          reports: entry ? [entry] : [],
+          cutoffs: [],
+          transport: :cli,
+          warning: fallback_warning(reason)
+        )
+      ensure
+        cleanup&.call
+      end
+
+      def fallback_infer_method(symbol:, path:, source:, file:, declarations:, reason:)
+        cli_path, cleanup = cli_input(path, source, file)
+        methods = parse_ir(cli_path, declarations)
+        name = file || path || cli_path
+        method = methods[method_index(methods, symbol, name)]
+        MethodTypes.new(
+          file: name,
+          symbol: symbol_for_method(method),
+          types: cli_types(method),
+          transport: :cli,
+          warning: fallback_warning(reason)
+        )
+      ensure
+        cleanup&.call
+      end
+
+      def method_index(methods, symbol, name)
+        index = methods.index { |method| symbol_for_method(method) == symbol }
+        raise UnknownMethodError, "tartan has no method #{symbol} in #{name}" unless index
+
+        index
+      end
+
       def fallback_verify(path:, source:, file:, declarations:, reason:, warning: nil)
         cli_path, cleanup = cli_input(path, source, file)
         methods = parse_ir(cli_path, declarations)
@@ -304,19 +397,29 @@ module Docscribe
 
       def build_cli_entries(methods, reports)
         methods.each_with_index.filter_map do |method, index|
-          report = reports[index]
-          next unless report
-
-          {
-            'symbol' => symbol_for_method(method),
-            'report' => report,
-            'types' => {
-              'params' => method['params'] || [],
-              'return_type' => method['return_type'],
-              'inferred_return_type' => method['return_type']
-            }
-          }
+          cli_entry(method, index, reports)
         end
+      end
+
+      def cli_entry(method, index, reports)
+        report = reports[index]
+        return unless report
+
+        {
+          'symbol' => symbol_for_method(method),
+          'report' => report,
+          'types' => cli_types(method)
+        }
+      end
+
+      # `tartan ir` reports one return type, so the fallback has no separate
+      # inferred type to offer and uses the same value for both fields.
+      def cli_types(method)
+        {
+          'params' => method['params'] || [],
+          'return_type' => method['return_type'],
+          'inferred_return_type' => method['return_type']
+        }
       end
 
       def symbol_for_method(method)
