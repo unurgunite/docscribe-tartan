@@ -19,8 +19,9 @@ jobs:
     name: Commit subject
     # A release branch is squash-merged with its pull request title and master
     # takes a merge commit, so only the pull request title is held to the
-    # `[<version>] <summary>` format.
-    if: github.event_name == 'pull_request'
+    # `[<version>] <summary>` format.  A `system/*` branch is merged into master
+    # as repository-wide work and is not tied to a version.
+    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'system/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
