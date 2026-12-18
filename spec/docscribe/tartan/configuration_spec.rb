@@ -12,6 +12,7 @@ RSpec.describe Docscribe::Tartan::Configuration do
     expect(config.verified_tag_name).to eq('note')
     expect(config.verified_tag_text).to eq('Verified by TARTAN (Lean 4)')
     expect(config.timeout_ms).to eq(5000)
+    expect(config.method_scope).to eq('file')
   end
 
   it 'reads the tartan section of a docscribe config' do
@@ -32,5 +33,10 @@ RSpec.describe Docscribe::Tartan::Configuration do
 
     expect(config.mode).to eq('fallback_and_verify')
     expect(config.timeout_ms).to eq(5000)
+  end
+
+  it 'accepts documented method_scope and falls back for an unknown scope' do
+    expect(described_class.new('method_scope' => 'documented').method_scope).to eq('documented')
+    expect(described_class.new('method_scope' => 'everything').method_scope).to eq('file')
   end
 end

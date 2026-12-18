@@ -13,10 +13,12 @@ module Docscribe
         'verified_tag_name' => 'note',
         'verified_tag_text' => 'Verified by TARTAN (Lean 4)',
         'timeout_ms' => 5000,
-        'declarations' => nil
+        'declarations' => nil,
+        'method_scope' => 'file'
       }.freeze
 
       MODES = %w[fallback_and_verify fallback_only verify_all strict].freeze
+      SCOPES = %w[file documented].freeze
 
       attr_reader :raw
 
@@ -76,6 +78,14 @@ module Docscribe
       def declarations
         value = @raw['declarations'].to_s
         value.empty? ? nil : value
+      end
+
+      # Which methods the plugin sends to TARTAN.  `file` verifies the whole
+      # source once; `documented` checks only methods with a YARD tag above
+      # them and asks the daemon about each symbol separately.
+      def method_scope
+        value = @raw['method_scope'].to_s
+        SCOPES.include?(value) ? value : DEFAULTS['method_scope']
       end
 
       def warn_cutoffs?

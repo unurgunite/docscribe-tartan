@@ -48,6 +48,7 @@ tartan:
   verified_tag_text: "Verified by TARTAN (Lean 4)"
   timeout_ms: 5000
   declarations:                    # optional path to a TARTAN declarations document
+  method_scope: file               # file (default) or documented
 ```
 
 The plugin reads the `tartan:` section from the Docscribe config. Missing keys
@@ -61,6 +62,16 @@ use the defaults above.
 | `fallback_only` | proven, conditional | none | none |
 | `verify_all` | proven, conditional | proven | refuted, cutoff |
 | `strict` | proven, conditional | proven | refuted, cutoff |
+
+### Method scope
+
+`method_scope: file` (the default) verifies the whole source in one request and
+replaces types for every proven method. `method_scope: documented` checks only
+the methods that have a YARD tag (such as `@return` or `@param`) in the comment
+block above the `def` (or its `sig`), one `verify_method` request per symbol.
+Untagged methods are left to Docscribe inference, and a method the daemon does
+not know about is skipped with one warning while the rest of the file is still
+checked.
 
 ### Declarations
 
