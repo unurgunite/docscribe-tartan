@@ -70,6 +70,9 @@ GEM
       parser (>= 3.3.7.2)
       prism (>= 1.7)
       racc
+    rubocop-sorted_methods_by_call (1.2.3)
+      lint_roller
+      rubocop (>= 1.72.0)
     ruby-progressbar (1.13.0)
     stringio (3.2.3)
     unicode-display_width (3.3.0)
@@ -93,6 +96,7 @@ DEPENDENCIES
   rake (>= 13.0)
   rspec
   rubocop
+  rubocop-sorted_methods_by_call
 
 CHECKSUMS
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
@@ -124,6 +128,7 @@ CHECKSUMS
   rspec-support (3.13.8) sha256=e4160030309b7e3e9d9863dfe720a35dfcc577162f5402cd68fc8c5258a0ffd6
   rubocop (1.93.0) sha256=cb675628d17fe21dfab42f84848040ca2785c22ee4df41c888bfc404f3e74684
   rubocop-ast (1.54.0) sha256=11f7cadec54e593e905b1bb78f2b28bdd4b8e13b34cb82fe49c876e3dd5008c1
+  rubocop-sorted_methods_by_call (1.2.3) sha256=e82a0466523c0cd1efb5bdf4f0d26384528285cbdd71ae4a53e705c65260aa05
   ruby-progressbar (1.13.0) sha256=80fc9c47a9b640d6834e0dc7b3c94c9df37f08cb072b7761e4a71e22cff29b33
   stringio (3.2.3) sha256=a1efa290dd9230be713d21ea2108c34683e18b9a3e1a35c0dda62d9cda760be3
   unicode-display_width (3.3.0) sha256=4b7aa66a4b11db50f6f7e98411215cd0dd10eaecb665d36eec5bcacb3fa0b613

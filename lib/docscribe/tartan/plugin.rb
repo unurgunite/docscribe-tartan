@@ -43,14 +43,11 @@ module Docscribe
         @resolved_configuration ||= Configuration.load(configuration)
       end
 
-      def client_for(config)
-        return client if client
+      def documented_methods(config, methods, buffer)
+        return methods unless config.method_scope == 'documented'
 
-        @client_for ||= Client.new(
-          binary_path: config.binary_path,
-          timeout_ms: config.timeout_ms,
-          auto_start_server: config.auto_start_server?
-        )
+        lines = buffer.source.to_s.lines
+        methods.select { |method| yard_tagged?(method, lines) }
       end
 
       # Sends the file with a declarations document pruned to the methods it
@@ -64,6 +61,15 @@ module Docscribe
         with_declarations(document) { |path| verify_source(config, buffer, path) }
       end
 
+      # `documented` scope sends one request per method that has a YARD tag, so
+      # a file full of untagged methods costs no verification at all.
+      def verify_methods(config, methods, buffer, document)
+        with_declarations(document) do |path|
+          results = methods.filter_map { |method| verify_one_method(config, method, buffer, path) }
+          merge_method_results(buffer, results)
+        end
+      end
+
       def with_declarations(document)
         return yield(nil) if document.nil?
 
@@ -71,15 +77,6 @@ module Docscribe
           file.write(document)
           file.flush
           yield(file.path)
-        end
-      end
-
-      # `documented` scope sends one request per method that has a YARD tag, so
-      # a file full of untagged methods costs no verification at all.
-      def verify_methods(config, methods, buffer, document)
-        with_declarations(document) do |path|
-          results = methods.filter_map { |method| verify_one_method(config, method, buffer, path) }
-          merge_method_results(buffer, results)
         end
       end
 
@@ -107,13 +104,6 @@ module Docscribe
           transport: results.first&.transport,
           warning: warnings.empty? ? nil : warnings.join('; ')
         )
-      end
-
-      def documented_methods(config, methods, buffer)
-        return methods unless config.method_scope == 'documented'
-
-        lines = buffer.source.to_s.lines
-        methods.select { |method| yard_tagged?(method, lines) }
       end
 
       # Walks up from the def (or its sig block) through the comment lines
@@ -173,6 +163,16 @@ module Docscribe
         )
       end
 
+      def client_for(config)
+        return client if client
+
+        @client_for ||= Client.new(
+          binary_path: config.binary_path,
+          timeout_ms: config.timeout_ms,
+          auto_start_server: config.auto_start_server?
+        )
+      end
+
       def declarations_document(config, methods)
         path = config.declarations
         return nil if path.nil?
@@ -223,13 +223,6 @@ module Docscribe
         override.empty? ? nil : override
       end
 
-      def usable_type(type)
-        formatted = TypeFormatter.format(type)
-        return nil if formatted.nil? || formatted.empty? || formatted == 'Object'
-
-        formatted
-      end
-
       def param_types_for(method, params)
         Array(params).each_with_object({}) do |param, memo|
           next unless param.is_a?(Hash)
@@ -240,6 +233,13 @@ module Docscribe
           formatted = usable_type(param['type'])
           memo[name] = formatted if formatted
         end
+      end
+
+      def usable_type(type)
+        formatted = TypeFormatter.format(type)
+        return nil if formatted.nil? || formatted.empty? || formatted == 'Object'
+
+        formatted
       end
 
       def verified_tags(config, verdict)

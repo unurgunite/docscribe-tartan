@@ -40,6 +40,10 @@ module Docscribe
         rpc('ping', nil)
       end
 
+      def verify_source(source, file: nil, language: 'ruby', declarations: nil)
+        verify_file(source: source, language: language, file: file, declarations: declarations)
+      end
+
       def verify_file(path: nil, source: nil, language: nil, file: nil, declarations: nil)
         params = verify_params(path: path, source: source, language: language, file: file,
                                declarations: declarations)
@@ -47,10 +51,6 @@ module Docscribe
         normalize_result(raw, transport: :socket)
       rescue DaemonUnavailable, TransportError => e
         fallback_verify(path: path, source: source, file: file, declarations: declarations, reason: e)
-      end
-
-      def verify_source(source, file: nil, language: 'ruby', declarations: nil)
-        verify_file(source: source, language: language, file: file, declarations: declarations)
       end
 
       def verify_method(symbol:, path: nil, source: nil, language: nil, file: nil, declarations: nil)
@@ -111,6 +111,13 @@ module Docscribe
         value.positive? ? value : 0.5
       end
 
+      def require_symbol(symbol)
+        value = symbol.to_s
+        raise ArgumentError, 'symbol is required' if value.empty?
+
+        value
+      end
+
       def verify_params(path:, source:, language:, file:, declarations:)
         params = build_source_params(path, source, language, file) ||
                  raise(ArgumentError, 'path or source is required')
@@ -139,22 +146,6 @@ module Docscribe
         language == 'crystal' ? 'source.cr' : 'source.rb'
       end
 
-      def normalize_result(raw, transport:, warning: nil)
-        hash = raw.is_a?(Hash) ? raw : {}
-        Result.new(
-          file: hash['file'].to_s,
-          exit_code: hash['exit_code'].to_i,
-          reports: Array(hash['reports']),
-          cutoffs: Array(hash['cutoffs']),
-          transport: transport,
-          warning: warning
-        )
-      end
-
-      def next_id
-        @next_id += 1
-      end
-
       def rpc(method, params)
         payload = { 'jsonrpc' => '2.0', 'id' => next_id, 'method' => method }
         payload['params'] = params unless params.nil?
@@ -175,6 +166,22 @@ module Docscribe
           response = by_id[payload['id']] || raise(TransportError, "tartan batch dropped request #{index}")
           result_from_response(response)
         end
+      end
+
+      def normalize_result(raw, transport:, warning: nil)
+        hash = raw.is_a?(Hash) ? raw : {}
+        Result.new(
+          file: hash['file'].to_s,
+          exit_code: hash['exit_code'].to_i,
+          reports: Array(hash['reports']),
+          cutoffs: Array(hash['cutoffs']),
+          transport: transport,
+          warning: warning
+        )
+      end
+
+      def next_id
+        @next_id += 1
       end
 
       def request_line(payload)
@@ -286,46 +293,6 @@ module Docscribe
         Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
 
-      def fallback_warning(error)
-        "tartan server unavailable (#{error.message}); using CLI fallback"
-      end
-
-      def require_symbol(symbol)
-        value = symbol.to_s
-        raise ArgumentError, 'symbol is required' if value.empty?
-
-        value
-      end
-
-      def lookup_error(error, symbol)
-        UnknownMethodError.new("#{error.message} (#{symbol})")
-      end
-
-      # The CLI cannot check one method, so each fallback reads the whole file
-      # once and serves every requested symbol from that result.
-      def cli_file(path:, source:, file:, declarations:)
-        key = [path, source, file, declarations]
-        return @cli_file if @cli_file && @cli_file_key == key
-
-        data = load_cli_file(path: path, source: source, file: file, declarations: declarations)
-        @cli_file_key = key
-        @cli_file = data
-      end
-
-      def load_cli_file(path:, source:, file:, declarations:)
-        cli_path, cleanup = cli_input(path, source, file)
-        methods = parse_ir(cli_path, declarations)
-        reports = parse_verify(cli_path, declarations)
-        {
-          methods: methods,
-          reports: reports,
-          exit_code: @last_verify_code.to_i,
-          name: file || path || cli_path
-        }
-      ensure
-        cleanup&.call
-      end
-
       def fallback_verify_method(symbol:, path:, source:, file:, declarations:, reason:)
         data = cli_file(path: path, source: source, file: file, declarations: declarations)
         index = method_index(data[:methods], symbol, data[:name])
@@ -352,6 +319,10 @@ module Docscribe
         )
       end
 
+      def lookup_error(error, symbol)
+        UnknownMethodError.new("#{error.message} (#{symbol})")
+      end
+
       def method_index(methods, symbol, name)
         index = methods.index { |method| symbol_for_method(method) == symbol }
         raise UnknownMethodError, "tartan has no method #{symbol} in #{name}" unless index
@@ -369,6 +340,35 @@ module Docscribe
           transport: :cli,
           warning: warning || fallback_warning(reason)
         )
+      end
+
+      def fallback_warning(error)
+        "tartan server unavailable (#{error.message}); using CLI fallback"
+      end
+
+      # The CLI cannot check one method, so each fallback reads the whole file
+      # once and serves every requested symbol from that result.
+      def cli_file(path:, source:, file:, declarations:)
+        key = [path, source, file, declarations]
+        return @cli_file if @cli_file && @cli_file_key == key
+
+        data = load_cli_file(path: path, source: source, file: file, declarations: declarations)
+        @cli_file_key = key
+        @cli_file = data
+      end
+
+      def load_cli_file(path:, source:, file:, declarations:)
+        cli_path, cleanup = cli_input(path, source, file)
+        methods = parse_ir(cli_path, declarations)
+        reports = parse_verify(cli_path, declarations)
+        {
+          methods: methods,
+          reports: reports,
+          exit_code: @last_verify_code.to_i,
+          name: file || path || cli_path
+        }
+      ensure
+        cleanup&.call
       end
 
       def cli_input(path, source, file)
