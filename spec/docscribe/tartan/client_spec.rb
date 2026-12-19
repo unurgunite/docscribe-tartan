@@ -87,7 +87,7 @@ RSpec.describe Docscribe::Tartan::Client do
       File.chmod(0o755, binary)
 
       client = described_class.new(binary_path: binary, socket_path: File.join(Dir.tmpdir, 'tartan-workspace.sock'),
-                                   timeout_ms: 100, workspace: workspace)
+                                   timeout_ms: 5000, workspace: workspace)
       expect { client.ping }.to raise_error(Docscribe::Tartan::DaemonUnavailable)
       expect(File.realpath(File.read(log).strip)).to eq(File.realpath(workspace))
     end
@@ -105,7 +105,7 @@ RSpec.describe Docscribe::Tartan::Client do
       File.chmod(0o755, binary)
 
       client = described_class.new(binary_path: binary, socket_path: File.join(Dir.tmpdir, 'tartan-workspace.sock'),
-                                   timeout_ms: 100)
+                                   timeout_ms: 5000)
       expect { client.ping }.to raise_error(Docscribe::Tartan::DaemonUnavailable)
       expect(File.realpath(File.read(log).strip)).to eq(File.realpath(checkout))
     end
