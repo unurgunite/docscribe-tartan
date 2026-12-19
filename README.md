@@ -1,4 +1,18 @@
-# docscribe-tartan
+<p align="center">
+  <img src="assets/icons/icon_128x128.png" alt="docscribe-tartan logo" width="128">
+</p>
+
+<h1 align="center">docscribe-tartan</h1>
+
+<p align="center">
+<a href="https://rubygems.org/gems/docscribe-tartan"><img src="https://img.shields.io/gem/v/docscribe-tartan.svg" alt="Gem Version"></a>
+<a href="https://rubygems.org/gems/docscribe-tartan"><img src="https://img.shields.io/gem/dt/docscribe-tartan.svg" alt="RubyGems Downloads"></a>
+<a href="https://github.com/unurgunite/docscribe-tartan/actions/workflows/ci.yml"><img src="https://github.com/unurgunite/docscribe-tartan/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
+<a href="https://github.com/unurgunite/docscribe-tartan/blob/master/LICENSE.txt"><img src="https://img.shields.io/github/license/unurgunite/docscribe-tartan.svg" alt="License"></a>
+<a href="#requirements"><img src="https://img.shields.io/badge/ruby-%3E%3D%202.7-blue.svg" alt="Ruby"></a>
+<a href="#requirements"><img src="https://img.shields.io/badge/docscribe-%3E%3D%201.7.0-blue.svg" alt="docscribe"></a>
+<a href="#requirements"><img src="https://img.shields.io/badge/tartan-%3E%3D%200.1.16-orange.svg" alt="TARTAN"></a>
+</p>
 
 Docscribe collector plugin that verifies Ruby sources through the TARTAN
 JSON-RPC daemon over a Unix socket. When the daemon is unavailable it falls
@@ -11,8 +25,7 @@ proved for each method and can add a verified note tag to proven methods.
 
 - Ruby >= 2.7
 - docscribe >= 1.7.0
-- tartan >= 0.1.12 with the `server` command (the v0.1.12 server protocol has
-  `verify` returning per-method `types`)
+- tartan >= 0.1.16 with the `server` command (per-method `verify_method` and `infer_method` plus `timeout_ms`)
 
 ## Installation
 
@@ -190,6 +203,14 @@ bundle install
 bundle exec rspec
 bundle exec rubocop
 ```
+
+## Logo Attribution
+
+The docscribe-tartan logo uses the Docscribe gem icon by [FlorexLabs](https://github.com/FlorexLabs) with the Royal Stewart tartan pattern (CC0 1.0).
+
+<p>
+  <img src="assets/icons/icon_128x128.png" alt="docscribe-tartan logo">
+</p>
 
 ## License
 
