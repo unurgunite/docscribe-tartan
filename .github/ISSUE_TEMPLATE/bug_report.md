@@ -14,11 +14,13 @@ A clear and concise description of the bug.
 **To reproduce**
 
 Input code:
+
 ```ruby
 # your code here
 ```
 
 Docscribe configuration for the plugin:
+
 ```yaml
 tartan:
   enabled: true
@@ -26,18 +28,18 @@ tartan:
 ```
 
 Command:
+
 ```
 docscribe ...
 ```
 
-**Expected behaviour**
+**Expected behavior**
 
 What you expected to happen.
 
-**Actual behaviour**
+**Actual behavior**
 
-What actually happened, including the warning the plugin printed and the YARD
-comment diff if there is one.
+What actually happened, including the warning the plugin printed and the YARD comment diff if there is one.
 
 **Environment**
 

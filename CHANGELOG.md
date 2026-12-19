@@ -9,6 +9,7 @@
 - The CLI fallback reads each file once even when documented mode asks about several of its methods.
 - `workspace` starts an auto-started daemon in the Lean project instead of the Ruby project, and file paths are sent absolute so the daemon checks the file the client names.
 - Added `docscribe-tartan-rbs`, a standalone RBS generator backed by TARTAN verdicts: proven and conditional methods get RBS signatures, while cutoff, refuted and missing methods stay `untyped` with an explicit unverified comment.
+- `TARTAN_TIMEOUT_MS` overrides `timeout_ms`, and the client rejects a TARTAN older than 0.1.16 after checking the daemon `ping` response or `tartan --version`.
 
 
 ## [0.1.0] - 2026-12-17

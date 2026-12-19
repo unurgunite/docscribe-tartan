@@ -8,6 +8,15 @@ require_relative 'tartan/version'
 module Docscribe
   module Tartan
     MINIMUM_DOCSCRIBE_VERSION = '1.7.0'
+    MINIMUM_TARTAN_VERSION = '0.1.16'
+    TIMEOUT_ENV = 'TARTAN_TIMEOUT_MS'
+
+    def self.env_timeout_ms
+      value = Integer(ENV[TIMEOUT_ENV])
+      value.positive? ? value : nil
+    rescue ArgumentError, TypeError
+      nil
+    end
   end
 end
 
