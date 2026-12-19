@@ -45,4 +45,22 @@ RSpec.describe Docscribe::Tartan::Configuration do
     expect(described_class.new('workspace' => '/srv/tartan').workspace).to eq('/srv/tartan')
     expect(described_class.new('workspace' => '').workspace).to be_nil
   end
+
+  it 'lets TARTAN_TIMEOUT_MS override the configured timeout' do
+    previous = ENV['TARTAN_TIMEOUT_MS']
+    ENV['TARTAN_TIMEOUT_MS'] = '2500'
+
+    expect(described_class.new('timeout_ms' => 1200).timeout_ms).to eq(2500)
+  ensure
+    ENV['TARTAN_TIMEOUT_MS'] = previous
+  end
+
+  it 'ignores an invalid TARTAN_TIMEOUT_MS and keeps the configured timeout' do
+    previous = ENV['TARTAN_TIMEOUT_MS']
+    ENV['TARTAN_TIMEOUT_MS'] = 'soon'
+
+    expect(described_class.new('timeout_ms' => 1200).timeout_ms).to eq(1200)
+  ensure
+    ENV['TARTAN_TIMEOUT_MS'] = previous
+  end
 end

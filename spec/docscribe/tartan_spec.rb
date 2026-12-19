@@ -5,8 +5,9 @@ RSpec.describe Docscribe::Tartan do
     expect(Docscribe::Tartan::VERSION).not_to be_nil
   end
 
-  it 'requires docscribe at least 1.7.0' do
+  it 'requires docscribe at least 1.7.0 and tartan at least 0.1.16' do
     expect(Docscribe::Tartan::MINIMUM_DOCSCRIBE_VERSION).to eq('1.7.0')
+    expect(Docscribe::Tartan::MINIMUM_TARTAN_VERSION).to eq('0.1.16')
     expect(Gem::Version.new(Docscribe::VERSION)).to be >= Gem::Version.new('1.7.0')
   end
 

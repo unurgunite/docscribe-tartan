@@ -27,6 +27,10 @@ proved for each method and can add a verified note tag to proven methods.
 - docscribe >= 1.7.0
 - tartan >= 0.1.16 with the `server` command (per-method `verify_method` and `infer_method` plus `timeout_ms`)
 
+The gem checks Docscribe's version when it loads and checks TARTAN at the first
+request through the daemon's `ping` or `tartan --version`, so an older TARTAN
+is rejected with a clear message instead of failing later on an unknown method.
+
 ## Installation
 
 Add the gem to your Gemfile:
@@ -112,7 +116,8 @@ and `binary_path` is inside a checkout, the client uses that checkout. Relative
 file paths sent to the daemon are expanded against the Ruby process, so a
 daemon started elsewhere still checks the file the client means.
 
-Every request uses `timeout_ms` as its deadline. The client sends the same
+Every request uses `timeout_ms` as its deadline. `TARTAN_TIMEOUT_MS` overrides
+the configured value when it is a positive integer. The client sends the same
 `timeout_ms` to the daemon, which answers a request that ran past it with
 JSON-RPC error `-32000`; the client treats that reply as a timeout. A timed-out
 or unreachable daemon falls back to `tartan ir --format json` and `tartan
