@@ -102,13 +102,17 @@ module Docscribe
       end
 
       def timeout_ms
-        value = Integer(@raw['timeout_ms'])
-        value.positive? ? value : DEFAULTS['timeout_ms']
-      rescue ArgumentError, TypeError
-        DEFAULTS['timeout_ms']
+        Tartan.env_timeout_ms || positive_timeout(@raw['timeout_ms']) || DEFAULTS['timeout_ms']
       end
 
       private
+
+      def positive_timeout(value)
+        integer = Integer(value)
+        integer.positive? ? integer : nil
+      rescue ArgumentError, TypeError
+        nil
+      end
 
       def boolean(key)
         value = @raw[key]

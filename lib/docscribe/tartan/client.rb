@@ -2,6 +2,7 @@
 
 require 'json'
 require 'open3'
+require 'rubygems/version'
 require 'socket'
 require 'tempfile'
 require 'timeout'
@@ -29,9 +30,10 @@ module Docscribe
         @binary_path = binary_path.to_s
         @socket_path = socket_path.to_s.empty? ? self.class.default_socket_path : socket_path.to_s
         @workspace = workspace_path(workspace) || workspace_from_binary(@binary_path)
-        @timeout_ms = timeout_ms.to_i
+        effective_timeout = Tartan.env_timeout_ms || timeout_ms
+        @timeout_ms = effective_timeout.to_i
         @timeout_ms = 1 unless @timeout_ms.positive?
-        @timeout_seconds = timeout_seconds_for(timeout_ms)
+        @timeout_seconds = timeout_seconds_for(effective_timeout)
         @auto_start_server = auto_start_server
         @started_pid = nil
         @start_attempted = false
@@ -39,7 +41,7 @@ module Docscribe
       end
 
       def ping
-        rpc('ping', nil)
+        rpc_unchecked('ping', nil)
       end
 
       def verify_source(source, file: nil, language: 'ruby', declarations: nil)
@@ -183,12 +185,12 @@ module Docscribe
       end
 
       def rpc(method, params)
-        payload = { 'jsonrpc' => '2.0', 'id' => next_id, 'method' => method }
-        payload['params'] = params unless params.nil?
-        request_line(payload)
+        validate_requirements!
+        rpc_unchecked(method, params)
       end
 
       def rpc_batch(requests)
+        validate_requirements!
         indexed = requests.each_with_index.map do |(method, params), index|
           payload = { 'jsonrpc' => '2.0', 'id' => next_id, 'method' => method }
           payload['params'] = params unless params.nil?
@@ -202,6 +204,56 @@ module Docscribe
           response = by_id[payload['id']] || raise(TransportError, "tartan batch dropped request #{index}")
           result_from_response(response)
         end
+      end
+
+      def validate_requirements!
+        return @tartan_version if @version_checked
+
+        version = daemon_version || cli_tartan_version
+        ensure_supported_version!(version)
+        @tartan_version = version
+        @version_checked = true
+      end
+
+      def daemon_version
+        raw = rpc_unchecked('ping', nil)
+        return nil unless raw.is_a?(Hash)
+
+        protocol = raw['protocol']
+        if protocol && protocol.to_i != PROTOCOL_VERSION
+          raise UnavailableError,
+                "tartan protocol #{protocol} is not supported (expected #{PROTOCOL_VERSION})"
+        end
+
+        version = raw['version'].to_s
+        version.empty? ? nil : version
+      rescue DaemonUnavailable, TransportError, RpcError
+        nil
+      end
+
+      def rpc_unchecked(method, params)
+        payload = { 'jsonrpc' => '2.0', 'id' => next_id, 'method' => method }
+        payload['params'] = params unless params.nil?
+        request_line(payload)
+      end
+
+      def cli_tartan_version
+        stdout, _stderr, code = run_cli('--version')
+        raise UnavailableError, "tartan --version exited with #{code}" unless code.zero?
+
+        match = stdout.match(/tartan\s+([0-9]+(?:\.[0-9]+){2})/i)
+        raise UnavailableError, 'cannot read the tartan version from --version output' unless match
+
+        match[1]
+      end
+
+      def ensure_supported_version!(version)
+        return if Gem::Version.new(version) >= Gem::Version.new(MINIMUM_TARTAN_VERSION)
+
+        raise UnavailableError,
+              "tartan >= #{MINIMUM_TARTAN_VERSION} is required, got #{version}"
+      rescue ArgumentError
+        raise UnavailableError, "cannot parse tartan version #{version.inspect}"
       end
 
       def normalize_result(raw, transport:, warning: nil)

@@ -1,11 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe Docscribe::Tartan::MethodWalker do
-  def methods_for(source)
-    buffer = Parser::Source::Buffer.new('lib/sample.rb', source: source)
-    ast = Docscribe::Parsing.parse_buffer(buffer)
-    described_class.collect(ast)
-  end
+  include MethodWalkerHelpers
 
   it 'builds symbols for instance, class, nested and top-level methods' do
     source = <<~RUBY
