@@ -1,9 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe Docscribe::Tartan::TypeFormatter do
-  def format(type)
-    described_class.format(type)
-  end
+  include TypeFormatterHelpers
 
   it 'renders primitive types as YARD names' do
     expect(format('kind' => 'int')).to eq('Integer')
