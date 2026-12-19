@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    docscribe-tartan (0.3.1)
+    docscribe-tartan (0.3.3)
       docscribe (>= 1.7.0)
 
 GEM
@@ -103,7 +103,7 @@ CHECKSUMS
   date (3.7.1) sha256=43ee12d968755d823e88b146f226e4d82895988d213aeb3bba7b2583b5e9ded7
   diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
   docscribe (1.7.1) sha256=ffd8cb223db59ff06bcae7c425aa89a8075769e64787cf5ad242b625cbcc6f84
-  docscribe-tartan (0.3.1)
+  docscribe-tartan (0.3.3)
   io-console (0.9.6) sha256=1df4aee1622ab6666cd0a5ae5ad9ccc77bddd32d6c3a325fa452011ef1e4b9c1
   irb (1.19.0) sha256=55ee56acbdd6c9fe06a2e6909f46a24e5c41f45f16906bab04e8049cf46f1d27
   json (3.3.1) sha256=004ae4a1c1b110632839e176f9307b9fba95852ec92b27fbfe897e09db94ba04
